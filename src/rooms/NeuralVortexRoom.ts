@@ -377,7 +377,7 @@ export class NeuralVortexRoom extends BaseCyberRoom {
   }
 
   private buildVortexParticles(quality: QualityMode): void {
-    const count = quality === 'eco' ? ECO_PARTICLES : HIGH_PARTICLES;
+    const count = HIGH_PARTICLES;
     this.particleCount = count;
 
     const positions = new Float32Array(count * 3);
@@ -423,6 +423,7 @@ export class NeuralVortexRoom extends BaseCyberRoom {
 
     geometry.setAttribute('position', this.posAttr);
     geometry.setAttribute('color', this.colorAttr);
+    geometry.setDrawRange(0, quality === 'eco' ? ECO_PARTICLES : HIGH_PARTICLES);
 
     const spriteTex = createCanvasTexture(64, 64, (ctx, w, h) => {
       if (typeof ctx.createRadialGradient === 'function') {

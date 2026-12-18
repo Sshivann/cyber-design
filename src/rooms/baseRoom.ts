@@ -175,9 +175,15 @@ export abstract class BaseCyberRoom implements CyberRoom {
   public abstract getParams(): Record<string, RoomParamValue>;
 
   public dispose(): void {
+    if (!this.built) {
+      return;
+    }
+
+    this.built = false;
     this.onDispose();
 
     disposeObject3D(this.root);
+    this.root.clear();
 
     if (this.hostScene) {
       this.hostScene.background = this.prevBackground;
@@ -194,7 +200,6 @@ export abstract class BaseCyberRoom implements CyberRoom {
     this.pedestalHandle = null;
     this.skylineHandle = null;
     this.rainHandle = null;
-    this.built = false;
   }
 
   protected abstract onBuild(scene: THREE.Scene, quality: QualityMode): void;

@@ -133,6 +133,11 @@ describe('Modular Cyberpunk Rooms & Registry', () => {
       scene.background = originalBg;
       scene.fog = originalFog;
 
+      // Disposal before build is a safe no-op
+      room.dispose();
+      expect(scene.background).toBe(originalBg);
+      expect(scene.fog).toBe(originalFog);
+
       room.build(scene, 'high');
       const roomRoot = scene.getObjectByName(`Room_${id}`);
       expect(roomRoot).toBeDefined();
@@ -214,18 +219,25 @@ describe('Modular Cyberpunk Rooms & Registry', () => {
       room.dispose();
 
       expect(scene.getObjectByName(`Room_${id}`)).toBeUndefined();
+      expect(roomRoot!.children).toHaveLength(0);
       expect(scene.background).toBe(originalBg);
       expect(scene.fog).toBe(originalFog);
       for (const spy of disposedGeos) {
-        expect(spy).toHaveBeenCalled();
+        expect(spy).toHaveBeenCalledTimes(1);
       }
       for (const spy of disposedMats) {
-        expect(spy).toHaveBeenCalled();
+        expect(spy).toHaveBeenCalledTimes(1);
       }
 
-      // Safe no-ops after disposal and safe rebuild
+      // Safe no-ops after disposal (including idempotent double-dispose) and safe rebuild
       room.update(0.016, 2.0, player, 'high');
       room.dispose();
+      for (const spy of disposedGeos) {
+        expect(spy).toHaveBeenCalledTimes(1);
+      }
+      for (const spy of disposedMats) {
+        expect(spy).toHaveBeenCalledTimes(1);
+      }
       room.build(scene, 'eco');
       expect(scene.getObjectByName(`Room_${id}`)).toBeDefined();
       room.dispose();
@@ -304,14 +316,108 @@ describe('Modular Cyberpunk Rooms & Registry', () => {
     room.dispose();
   });
 
-  it('scales NeuralVortexRoom particles (3,000 eco vs 6,000 high) and injects shockwaves from mascot pulses', () => {
+  it('keeps KatanaTypeRoom curved ticker ribbons clear of north hero wall/monoliths and oriented left-to-right', () => {
+    const room = createRoom('katana');
+    const scene = new THREE.Scene();
+    room.build(scene, 'high');
+    scene.updateMatrixWorld(true);
+
+    const heroWall = scene.getObjectByName('KatanaHeroWall') as THREE.Mesh;
+    const heroBanner = scene.getObjectByName('KatanaHeroBanner') as THREE.Mesh;
+    expect(heroWall).toBeDefined();
+    expect(heroBanner).toBeDefined();
+
+    const heroWallBox = new THREE.Box3().setFromObject(heroWall);
+    const heroBannerBox = new THREE.Box3().setFromObject(heroBanner);
+    const northClearanceLimitZ = Math.max(heroWallBox.max.z, heroBannerBox.max.z);
+    const sideMonolithInnerX = 6.86;
+
+    const vertex = new THREE.Vector3();
+    for (const i of [0, 1]) {
+      const ribbon = scene.getObjectByName(`KatanaTickerRibbon_${i}`) as THREE.Mesh;
+      const cage = scene.getObjectByName(`KatanaTickerCage_${i}`) as THREE.Mesh;
+      expect(ribbon).toBeDefined();
+      expect(cage).toBeDefined();
+
+      // Verify full world-space clearance for both ribbon and wireframe cage
+      for (const mesh of [ribbon, cage]) {
+        const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+        let minZ = Infinity;
+        let maxAbsX = 0;
+        for (let v = 0; v < pos.count; v += 1) {
+          vertex.fromBufferAttribute(pos, v).applyMatrix4(mesh.matrixWorld);
+          minZ = Math.min(minZ, vertex.z);
+          maxAbsX = Math.max(maxAbsX, Math.abs(vertex.x));
+        }
+        expect(minZ).toBeGreaterThan(northClearanceLimitZ + 1.0);
+        expect(maxAbsX).toBeLessThan(sideMonolithInnerX - 0.5);
+      }
+
+      // Verify concave inside-view horizontal UV flip (left-most X maps to smaller U than right-most X)
+      const mat = ribbon.material as THREE.MeshBasicMaterial;
+      const tex = mat.map!;
+      expect(tex.repeat.x).toBe(-1);
+      expect(tex.offset.x).toBe(1);
+
+      const pos = ribbon.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const uvAttr = ribbon.geometry.getAttribute('uv') as THREE.BufferAttribute;
+      let leftIdx = 0;
+      let rightIdx = 0;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      for (let v = 0; v < pos.count; v += 1) {
+        vertex.fromBufferAttribute(pos, v).applyMatrix4(ribbon.matrixWorld);
+        if (vertex.x < minX) {
+          minX = vertex.x;
+          leftIdx = v;
+        }
+        if (vertex.x > maxX) {
+          maxX = vertex.x;
+          rightIdx = v;
+        }
+      }
+
+      tex.updateMatrix();
+      const leftUv = tex.transformUv(
+        new THREE.Vector2(uvAttr.getX(leftIdx), uvAttr.getY(leftIdx)),
+      );
+      const rightUv = tex.transformUv(
+        new THREE.Vector2(uvAttr.getX(rightIdx), uvAttr.getY(rightIdx)),
+      );
+      expect(leftUv.x).toBeCloseTo(0, 5);
+      expect(rightUv.x).toBeCloseTo(1, 5);
+      expect(leftUv.x).toBeLessThan(rightUv.x);
+    }
+
+    room.dispose();
+  });
+
+  it('scales NeuralVortexRoom particles (3,000 eco vs 6,000 high) including live eco <-> high switches and shockwaves', () => {
     const ecoRoom = createRoom('vortex');
     const ecoScene = new THREE.Scene();
     ecoRoom.build(ecoScene, 'eco');
     const ecoPoints = ecoScene.getObjectByName(
       'NeuralVortexParticles',
     ) as THREE.Points;
-    expect(ecoPoints.geometry.getAttribute('position').count).toBe(3000);
+    const ecoPosAttr = ecoPoints.geometry.getAttribute(
+      'position',
+    ) as THREE.BufferAttribute;
+    expect(ecoPosAttr.count).toBe(6000);
+    expect(ecoPoints.geometry.drawRange.count).toBe(3000);
+
+    const offRangeInitialX = ecoPosAttr.getX(4500);
+    ecoRoom.update(0.016, 0.5, makePlayerState({ x: 3, z: 0 }), 'eco');
+    expect(ecoPoints.geometry.drawRange.count).toBe(3000);
+    expect(ecoPosAttr.getX(4500)).toBe(offRangeInitialX);
+
+    // Live eco -> high switch expands drawRange to 6,000 and simulates upper-half particles
+    ecoRoom.update(0.016, 0.516, makePlayerState({ x: 3, z: 0 }), 'high');
+    expect(ecoPoints.geometry.drawRange.count).toBe(6000);
+    expect(ecoPosAttr.getX(4500)).not.toBe(offRangeInitialX);
+
+    // Live high -> eco switch drops drawRange back to 3,000
+    ecoRoom.update(0.016, 0.532, makePlayerState({ x: 3, z: 0 }), 'eco');
+    expect(ecoPoints.geometry.drawRange.count).toBe(3000);
     ecoRoom.dispose();
 
     const highRoom = createRoom('vortex');
@@ -324,6 +430,7 @@ describe('Modular Cyberpunk Rooms & Registry', () => {
       'position',
     ) as THREE.BufferAttribute;
     expect(posAttr.count).toBe(6000);
+    expect(highPoints.geometry.drawRange.count).toBe(6000);
 
     highRoom.setParam('swarmMode', 'NET BURST');
     highRoom.setParam('turbulence', 1.6);

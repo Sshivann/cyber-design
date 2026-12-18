@@ -184,10 +184,12 @@ export class KatanaTypeRoom extends BaseCyberRoom {
     // Scroll canvas typography billboards & apply optional glitch flicker
     for (const board of this.billboards) {
       const delta = effectiveSpeed * board.rateScale * dt * 0.38;
-      if (board.axis === 'y') {
-        board.texture.offset.y = (board.texture.offset.y + delta) % 1;
-      } else {
-        board.texture.offset.x = (board.texture.offset.x + delta) % 1;
+      if (delta !== 0) {
+        if (board.axis === 'y') {
+          board.texture.offset.y = (board.texture.offset.y + delta) % 1;
+        } else {
+          board.texture.offset.x = (board.texture.offset.x + delta) % 1;
+        }
       }
 
       if (this.glitchFlicker) {
@@ -301,6 +303,7 @@ export class KatanaTypeRoom extends BaseCyberRoom {
       new THREE.BoxGeometry(18.6, 13.5, 3.2),
       monolithMat,
     );
+    heroWall.name = 'KatanaHeroWall';
     heroWall.position.set(0, 6.75, -14.8);
     this.root.add(heroWall);
   }
@@ -319,6 +322,7 @@ export class KatanaTypeRoom extends BaseCyberRoom {
       opacity: 0.96,
     });
     const heroBanner = new THREE.Mesh(new THREE.PlaneGeometry(12.2, 4.2), heroMat);
+    heroBanner.name = 'KatanaHeroBanner';
     heroBanner.position.set(0, 6.8, -13.12);
     this.root.add(heroBanner);
     this.billboards.push({
@@ -331,9 +335,10 @@ export class KatanaTypeRoom extends BaseCyberRoom {
     });
 
     // Two curved overhead holographic ticker ribbons spanning the canyon
+    // Positioned & sized so arc apexes and cages clear heroBanner/heroWall and flanking monoliths.
     const ribbonSpecs = [
-      { z: -6.5, y: 7.4, radius: 6.9, colorA: '#00f0ff', colorB: '#ff2a55', scale: 1.1 },
-      { z: -0.5, y: 8.2, radius: 7.1, colorA: '#fcee0a', colorB: '#00f0ff', scale: -1.35 },
+      { z: -5.2, y: 7.6, radius: 6.0, colorA: '#00f0ff', colorB: '#ff2a55', scale: 1.1 },
+      { z: 0.6, y: 8.4, radius: 6.1, colorA: '#fcee0a', colorB: '#00f0ff', scale: -1.35 },
     ];
 
     for (let i = 0; i < ribbonSpecs.length; i += 1) {
@@ -344,6 +349,10 @@ export class KatanaTypeRoom extends BaseCyberRoom {
         spec.colorA,
         spec.colorB,
       );
+      // Cylinder arc spans theta 0.62*PI (+X right) -> 1.38*PI (-X left), viewed from inside:
+      // flip horizontal UV mapping so text reads left-to-right from the canyon floor/inspect camera.
+      tex.repeat.x = -1;
+      tex.offset.x = 1;
       const mat = new THREE.MeshBasicMaterial({
         map: tex,
         transparent: true,
@@ -361,6 +370,7 @@ export class KatanaTypeRoom extends BaseCyberRoom {
         Math.PI * 0.76,
       );
       const ribbon = new THREE.Mesh(arcGeo, mat);
+      ribbon.name = `KatanaTickerRibbon_${i}`;
       ribbon.position.set(0, spec.y, spec.z);
       this.root.add(ribbon);
 
@@ -374,6 +384,7 @@ export class KatanaTypeRoom extends BaseCyberRoom {
         side: THREE.DoubleSide,
       });
       const cage = new THREE.Mesh(arcGeo.clone(), cageMat);
+      cage.name = `KatanaTickerCage_${i}`;
       cage.position.set(0, spec.y, spec.z);
       cage.scale.setScalar(1.015);
       this.root.add(cage);
