@@ -1,0 +1,335 @@
+import { PORTFOLIO_CONFIG, type RoomId } from '../data/portfolio';
+import type { WorldEngine, WorldSnapshot } from '../engine/worldEngine';
+import { createEl, resolveHudMount, ROOM_ORDER, ROOM_SHORT_LABELS } from './dom';
+
+const LEGEND_DIM_DELAY_MS = 4500;
+
+const MODAL_KEYBINDS: ReadonlyArray<readonly [string, string]> = [
+  ['[WASD / ARROWS]', 'MOVE'],
+  ['[SPACE]', 'JUMP / DOUBLE BOOST'],
+  ['[DRAG]', 'ORBIT CAMERA'],
+  ['[SCROLL]', 'ZOOM'],
+  ['[CLICK FLOOR]', 'WALK'],
+  ['[E / CLICK]', 'PORTAL & INSPECT'],
+  ['[M]', 'SFX'],
+  ['[ESC]', 'CLOSE'],
+];
+
+const LEGEND_ITEMS: ReadonlyArray<readonly [string, string]> = [
+  ['[WASD]', 'MOVE'],
+  ['[SPACE]', 'JUMP'],
+  ['[DRAG]', 'ORBIT'],
+  ['[CLICK]', 'WALK'],
+  ['[E]', 'INTERACT'],
+];
+
+/**
+ * Renders the non-intrusive chamfered cyber HUD: identity & sector quick-jump bar,
+ * audio/quality/help toggles, controls overlay modal, contextual action prompt, and
+ * auto-dimming keycap legend.
+ */
+export class HudController {
+  private readonly engine: WorldEngine;
+  private readonly mountEl: HTMLElement;
+  private readonly shellEl: HTMLDivElement;
+
+  private readonly sectorTitleEl: HTMLSpanElement;
+  private readonly sectorSubEl: HTMLSpanElement;
+  private readonly sectorButtons = new Map<RoomId, HTMLButtonElement>();
+
+  private readonly sfxBtn: HTMLButtonElement;
+  private readonly qualityBtn: HTMLButtonElement;
+  private readonly helpBtn: HTMLButtonElement;
+
+  private readonly bottomCenterEl: HTMLDivElement;
+  private readonly promptBtn: HTMLButtonElement;
+  private readonly legendEl: HTMLDivElement;
+
+  private modalBackdropEl: HTMLDivElement | null = null;
+  private snapshot: WorldSnapshot;
+  private legendDimTimer: ReturnType<typeof setTimeout> | null = null;
+  private legendDimmed = false;
+  private disposed = false;
+
+  private readonly unsubscribe: () => void;
+  private readonly cleanupActivityListeners: Array<() => void> = [];
+
+  constructor(engine: WorldEngine, mountEl?: HTMLElement | null) {
+    this.engine = engine;
+    this.mountEl = resolveHudMount(mountEl);
+    this.snapshot = this.engine.getSnapshot();
+
+    this.shellEl = createEl('div', 'hud-shell');
+    this.shellEl.dataset.role = 'hud-shell';
+
+    const topBar = createEl('div', 'hud-top');
+    const topLeft = createEl('div', 'hud-top-left');
+    const identityRow = createEl('div', 'hud-identity-row');
+
+    const identityPanel = createEl('div', 'cyber-panel identity-badge');
+    const pip = createEl('span', 'identity-pip');
+    pip.setAttribute('aria-hidden', 'true');
+    const handleEl = createEl('span', 'identity-handle', PORTFOLIO_CONFIG.identity.handle);
+    identityPanel.append(pip, handleEl);
+
+    const sectorPanel = createEl('div', 'cyber-panel sector-badge');
+    this.sectorTitleEl = createEl('span', 'sector-badge__title');
+    this.sectorSubEl = createEl('span', 'sector-badge__sub');
+    sectorPanel.append(this.sectorTitleEl, this.sectorSubEl);
+
+    identityRow.append(identityPanel, sectorPanel);
+
+    const sectorNav = createEl('nav', 'sector-bar');
+    sectorNav.setAttribute('aria-label', 'Sector quick-jump');
+    for (const id of ROOM_ORDER) {
+      const room = PORTFOLIO_CONFIG.rooms[id];
+      const chip = createEl('button', 'sector-chip');
+      chip.type = 'button';
+      chip.dataset.roomId = id;
+      chip.title = room.title;
+      chip.setAttribute('aria-label', room.title);
+
+      const idxSpan = createEl('span', 'sector-chip__idx', room.index);
+      const labelSpan = createEl('span', 'sector-chip__label', ROOM_SHORT_LABELS[id]);
+      chip.append(idxSpan, document.createTextNode(' '), labelSpan);
+      chip.addEventListener('click', () => {
+        this.engine.requestRoomChange(id, true);
+      });
+
+      this.sectorButtons.set(id, chip);
+      sectorNav.appendChild(chip);
+    }
+
+    topLeft.append(identityRow, sectorNav);
+
+    const topRight = createEl('div', 'hud-top-right');
+
+    this.sfxBtn = createEl('button', 'hud-btn');
+    this.sfxBtn.type = 'button';
+    this.sfxBtn.dataset.action = 'toggle-sfx';
+    this.sfxBtn.addEventListener('click', () => {
+      this.engine.toggleSfx();
+    });
+
+    this.qualityBtn = createEl('button', 'hud-btn');
+    this.qualityBtn.type = 'button';
+    this.qualityBtn.dataset.action = 'toggle-quality';
+    this.qualityBtn.setAttribute('aria-label', 'Toggle render quality');
+    this.qualityBtn.addEventListener('click', () => {
+      const next = this.snapshot.quality === 'high' ? 'eco' : 'high';
+      this.engine.setQuality(next);
+    });
+
+    this.helpBtn = createEl('button', 'hud-btn hud-btn--icon', '?');
+    this.helpBtn.type = 'button';
+    this.helpBtn.dataset.action = 'toggle-help';
+    this.helpBtn.setAttribute('aria-label', 'Controls help');
+    this.helpBtn.addEventListener('click', () => {
+      this.engine.toggleControlsHelp();
+    });
+
+    topRight.append(this.sfxBtn, this.qualityBtn, this.helpBtn);
+    topBar.append(topLeft, topRight);
+
+    this.bottomCenterEl = createEl('div', 'hud-bottom-center');
+
+    this.promptBtn = createEl('button', 'context-prompt');
+    this.promptBtn.type = 'button';
+    this.promptBtn.dataset.role = 'context-prompt';
+    this.promptBtn.addEventListener('click', () => {
+      this.engine.triggerInteract();
+    });
+
+    this.legendEl = createEl('div', 'controls-legend');
+    this.legendEl.dataset.role = 'controls-legend';
+    for (const [keyText, actionText] of LEGEND_ITEMS) {
+      const item = createEl('span', 'legend-item');
+      item.append(
+        createEl('span', 'legend-key', keyText),
+        document.createTextNode(` ${actionText}`),
+      );
+      this.legendEl.appendChild(item);
+    }
+
+    this.bottomCenterEl.appendChild(this.legendEl);
+    this.shellEl.append(topBar, this.bottomCenterEl);
+    this.mountEl.appendChild(this.shellEl);
+
+    this.setupLegendAutoDim();
+
+    this.unsubscribe = this.engine.subscribe((snapshot) => {
+      this.render(snapshot);
+    });
+  }
+
+  public dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
+    this.unsubscribe();
+    if (this.legendDimTimer !== null) {
+      clearTimeout(this.legendDimTimer);
+      this.legendDimTimer = null;
+    }
+    for (const cleanup of this.cleanupActivityListeners) {
+      cleanup();
+    }
+    this.cleanupActivityListeners.length = 0;
+    this.unmountControlsModal();
+    this.shellEl.remove();
+  }
+
+  private render(snapshot: WorldSnapshot): void {
+    if (this.disposed) {
+      return;
+    }
+    this.snapshot = snapshot;
+    const room = PORTFOLIO_CONFIG.rooms[snapshot.roomId];
+
+    this.mountEl.style.setProperty('--room-accent', room.accent);
+    this.mountEl.style.setProperty('--room-secondary', room.secondary);
+
+    this.sectorTitleEl.textContent = room.title;
+    this.sectorSubEl.textContent = room.subtitle;
+
+    for (const [id, chip] of this.sectorButtons) {
+      const active = id === snapshot.roomId;
+      chip.classList.toggle('is-active', active);
+      chip.setAttribute('aria-current', active ? 'page' : 'false');
+    }
+
+    this.sfxBtn.textContent = snapshot.sfxEnabled ? 'SFX: ON' : 'SFX: OFF';
+    this.sfxBtn.setAttribute('aria-pressed', String(snapshot.sfxEnabled));
+    this.sfxBtn.classList.toggle('is-active', snapshot.sfxEnabled);
+    this.sfxBtn.classList.toggle('hud-btn--muted', !snapshot.sfxEnabled);
+
+    this.qualityBtn.textContent =
+      snapshot.quality === 'high' ? 'QUALITY: HIGH' : 'QUALITY: ECO';
+    this.qualityBtn.setAttribute(
+      'aria-label',
+      `Render quality ${snapshot.quality.toUpperCase()}`,
+    );
+    this.qualityBtn.classList.toggle('is-active', snapshot.quality === 'high');
+
+    this.helpBtn.setAttribute('aria-expanded', String(snapshot.showControlsHelp));
+    this.helpBtn.classList.toggle('is-active', snapshot.showControlsHelp);
+
+    this.renderContextualPrompt(snapshot, room.title);
+    this.legendEl.classList.toggle(
+      'is-hidden',
+      snapshot.inspecting || snapshot.showControlsHelp,
+    );
+
+    if (snapshot.showControlsHelp) {
+      this.mountControlsModal();
+    } else {
+      this.unmountControlsModal();
+    }
+  }
+
+  private renderContextualPrompt(snapshot: WorldSnapshot, roomTitle: string): void {
+    let promptLabel: string | null = null;
+    if (!snapshot.inspecting) {
+      if (snapshot.nearPortal) {
+        promptLabel = `[E] JACK IN // ${snapshot.nearPortal.label}`;
+      } else if (snapshot.nearInspect) {
+        promptLabel = `[E] INSPECT // ${roomTitle}`;
+      }
+    }
+
+    if (promptLabel) {
+      this.promptBtn.textContent = promptLabel;
+      if (!this.promptBtn.parentElement) {
+        this.bottomCenterEl.insertBefore(this.promptBtn, this.legendEl);
+      }
+    } else if (this.promptBtn.parentElement) {
+      this.promptBtn.remove();
+    }
+  }
+
+  private mountControlsModal(): void {
+    if (this.modalBackdropEl) {
+      return;
+    }
+
+    const backdrop = createEl('div', 'controls-modal-backdrop');
+    backdrop.dataset.role = 'controls-modal-backdrop';
+    backdrop.addEventListener('click', (event) => {
+      if (event.target === backdrop) {
+        this.engine.toggleControlsHelp();
+      }
+    });
+
+    const modal = createEl('div', 'controls-modal');
+    modal.dataset.role = 'controls-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'Controls reference');
+
+    const header = createEl('div', 'controls-modal__header');
+    const title = createEl('h2', 'controls-modal__title', 'SYSTEM CONTROLS // INPUTS');
+    const closeBtn = createEl('button', 'hud-btn', 'CLOSE');
+    closeBtn.type = 'button';
+    closeBtn.dataset.action = 'close-help';
+    closeBtn.setAttribute('aria-label', 'Close controls help');
+    closeBtn.addEventListener('click', () => {
+      this.engine.toggleControlsHelp();
+    });
+    header.append(title, closeBtn);
+
+    const list = createEl('ul', 'controls-modal__list');
+    for (const [keys, action] of MODAL_KEYBINDS) {
+      const row = createEl('li', 'controls-modal__row');
+      row.append(
+        createEl('span', 'legend-key', keys),
+        document.createTextNode(' '),
+        createEl('span', undefined, action),
+      );
+      list.appendChild(row);
+    }
+
+    modal.append(header, list);
+    backdrop.appendChild(modal);
+    this.shellEl.appendChild(backdrop);
+    this.modalBackdropEl = backdrop;
+  }
+
+  private unmountControlsModal(): void {
+    if (!this.modalBackdropEl) {
+      return;
+    }
+    this.modalBackdropEl.remove();
+    this.modalBackdropEl = null;
+  }
+
+  private setupLegendAutoDim(): void {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    const dimNow = () => {
+      if (this.disposed || this.legendDimmed) {
+        return;
+      }
+      this.legendDimmed = true;
+      this.legendEl.classList.add('is-dimmed');
+      if (this.legendDimTimer !== null) {
+        clearTimeout(this.legendDimTimer);
+        this.legendDimTimer = null;
+      }
+    };
+
+    this.legendDimTimer = setTimeout(dimNow, LEGEND_DIM_DELAY_MS);
+
+    const onActivity = () => {
+      dimNow();
+    };
+    window.addEventListener('keydown', onActivity, { once: true });
+    window.addEventListener('pointerdown', onActivity, { once: true, passive: true });
+    this.cleanupActivityListeners.push(
+      () => window.removeEventListener('keydown', onActivity),
+      () => window.removeEventListener('pointerdown', onActivity),
+    );
+  }
+}
