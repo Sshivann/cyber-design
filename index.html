@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>GEN-02 // CYBER-LAB — Playable 3D Portfolio</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #000000;
+        color: #f4f6ff;
+      }
+
+      #preloader {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        background: #000000;
+      }
+
+      #preloader-canvas {
+        width: 128px;
+        height: 128px;
+        display: block;
+      }
+
+      #preloader-status {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 12px;
+        letter-spacing: 0.22em;
+        color: #ff2a55;
+        text-transform: uppercase;
+      }
+
+      #webgl-mount {
+        position: fixed;
+        inset: 0;
+      }
+
+      #hud-root {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="preloader">
+      <canvas id="preloader-canvas" width="128" height="128"></canvas>
+      <div id="preloader-status">BOOTING SHADERS // SECTOR-00</div>
+    </div>
+    <div id="webgl-mount"></div>
+    <div id="hud-root"></div>
+  </body>
+</html>
