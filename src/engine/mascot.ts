@@ -146,6 +146,7 @@ export class CyberMascot {
 
     this.bodyRoot = new THREE.Group();
     this.bodyRoot.name = 'CyberMascotBody';
+    this.bodyRoot.rotation.order = 'YXZ';
 
     this.scalePivot = new THREE.Group();
     this.bodyRoot.add(this.scalePivot);

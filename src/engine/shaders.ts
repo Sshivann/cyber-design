@@ -159,7 +159,7 @@ export function createNeonGridFloorMaterial(
         vec3 fogTint = vec3(0.015, 0.018, 0.036);
 
         vec3 color = (baseDeck + specularSheen + gridColor + pulseColor) * (0.32 + 0.68 * edgeFade);
-        color = mix(fogTint, color, smoothstep(46.0, 16.0, radialDist));
+        color = mix(fogTint, color, 1.0 - smoothstep(16.0, 46.0, radialDist));
 
         gl_FragColor = vec4(color, 1.0);
       }

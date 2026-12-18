@@ -51,6 +51,8 @@ describe('Cyberpunk GLSL Shaders', () => {
     expect(floorMat.uniforms.uPrimary.value).toBeInstanceOf(THREE.Color);
     expect(floorMat.uniforms.uSecondary.value).toBeInstanceOf(THREE.Color);
     expect(floorMat.fragmentShader).toContain('fwidth');
+    expect(floorMat.fragmentShader).toContain('1.0 - smoothstep(16.0, 46.0, radialDist)');
+    expect(floorMat.fragmentShader).not.toContain('smoothstep(46.0, 16.0');
 
     const portalMat = createPortalShaderMaterial('#00f0ff');
     expect(portalMat).toBeInstanceOf(THREE.ShaderMaterial);
@@ -67,6 +69,20 @@ describe('Cyberpunk GLSL Shaders', () => {
     expect(akiraMat.uniforms.uPaletteMix.value).toBe(0);
     expect(akiraMat.uniforms.uPrimary.value).toBeInstanceOf(THREE.Color);
     expect(akiraMat.uniforms.uSecondary.value).toBeInstanceOf(THREE.Color);
+
+    // Verify no GLSL smoothstep(edge0, edge1, ...) call has numeric edge0 >= edge1
+    const numericSmoothstep = /smoothstep\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,/g;
+    for (const shaderSource of [
+      floorMat.fragmentShader,
+      portalMat.fragmentShader,
+      akiraMat.fragmentShader,
+      akiraMat.vertexShader,
+      WarpGlitchShader.fragmentShader,
+    ]) {
+      for (const match of shaderSource.matchAll(numericSmoothstep)) {
+        expect(Number(match[1])).toBeLessThan(Number(match[2]));
+      }
+    }
 
     floorMat.dispose();
     portalMat.dispose();
@@ -211,8 +227,29 @@ describe('CyberMascot', () => {
     mascot.update(0.016, 1.0, idleState);
     expect(mascot.bodyRoot.position.x).toBe(2);
     expect(mascot.bodyRoot.position.z).toBe(-3);
+    expect(mascot.bodyRoot.rotation.order).toBe('YXZ');
     expect(mascot.bodyRoot.rotation.y).toBeCloseTo(Math.PI / 2, 5);
     expect(mascot.bodyRoot.rotation.x).toBeGreaterThan(0);
+
+    // Verify forward lean tilts the head along world facing direction (yaw = +PI/2 -> +X, yaw = PI -> -Z)
+    mascot.bodyRoot.updateMatrixWorld(true);
+    const upAtHalfPi = new THREE.Vector3(0, 1, 0)
+      .applyMatrix4(mascot.bodyRoot.matrixWorld)
+      .sub(mascot.bodyRoot.position);
+    expect(upAtHalfPi.x).toBeGreaterThan(0.02);
+    expect(Math.abs(upAtHalfPi.z)).toBeLessThan(1e-5);
+
+    mascot.update(
+      0.1,
+      1.05,
+      makePlayerState({ x: 2, z: -3, yaw: Math.PI, vz: -7.0, blinkTimer: 2.0 }),
+    );
+    mascot.bodyRoot.updateMatrixWorld(true);
+    const upAtPi = new THREE.Vector3(0, 1, 0)
+      .applyMatrix4(mascot.bodyRoot.matrixWorld)
+      .sub(mascot.bodyRoot.position);
+    expect(upAtPi.z).toBeLessThan(-0.02);
+    expect(Math.abs(upAtPi.x)).toBeLessThan(1e-5);
 
     // Blink window swaps visor texture
     const visorMesh = mascot.bodyRoot.children[0].children.find(
