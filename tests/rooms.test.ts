@@ -1,0 +1,418 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { PORTFOLIO_CONFIG, type RoomId } from '../src/data/portfolio';
+import {
+  findNearestTrigger,
+  resolveHorizontalMovement,
+} from '../src/engine/collision';
+import { PLAYER_RADIUS, type PlayerState } from '../src/engine/playerController';
+import { createRoom } from '../src/rooms/roomRegistry';
+
+const ALL_ROOM_IDS: RoomId[] = [
+  'nexus',
+  'akira',
+  'katana',
+  'vortex',
+  'cyberfix',
+  'signal',
+];
+
+function makePlayerState(overrides: Partial<PlayerState> = {}): PlayerState {
+  return {
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    yaw: 0,
+    grounded: true,
+    jumpCount: 0,
+    blinkTimer: 2.5,
+    lastPulseX: 0,
+    lastPulseZ: 0,
+    lastPulseAge: 10,
+    expression: 'idle',
+    waypoint: null,
+    ...overrides,
+  };
+}
+
+describe('Modular Cyberpunk Rooms & Registry', () => {
+  it('instantiates all 6 rooms cleanly and keeps every spawn clear of bounds, colliders, jump pads, and trigger zones', () => {
+    for (const id of ALL_ROOM_IDS) {
+      const room = createRoom(id);
+      expect(room.id).toBe(id);
+
+      // Spawn strictly inside bounds with PLAYER_RADIUS margin
+      if (room.bounds.kind === 'circle') {
+        expect(Math.hypot(room.spawn.x, room.spawn.z)).toBeLessThanOrEqual(
+          room.bounds.radius - PLAYER_RADIUS,
+        );
+      } else {
+        expect(Math.abs(room.spawn.x)).toBeLessThanOrEqual(
+          room.bounds.halfWidth - PLAYER_RADIUS,
+        );
+        expect(Math.abs(room.spawn.z)).toBeLessThanOrEqual(
+          room.bounds.halfDepth - PLAYER_RADIUS,
+        );
+      }
+
+      // Spawn is unobstructed by any static collider
+      const resolvedSpawn = resolveHorizontalMovement(
+        room.spawn.x,
+        room.spawn.z,
+        PLAYER_RADIUS,
+        room.colliders,
+        room.bounds,
+      );
+      expect(resolvedSpawn.x).toBeCloseTo(room.spawn.x, 5);
+      expect(resolvedSpawn.z).toBeCloseTo(room.spawn.z, 5);
+
+      // Spawn is outside all portal trigger zones and jump pads
+      expect(
+        findNearestTrigger(room.spawn.x, room.spawn.z, room.portals),
+      ).toBeNull();
+      for (const portal of room.portals) {
+        const dist = Math.hypot(
+          room.spawn.x - portal.x,
+          room.spawn.z - portal.z,
+        );
+        expect(dist).toBeGreaterThan(portal.radius + PLAYER_RADIUS);
+
+        // Portal center itself is reachable inside its trigger zone
+        const resolvedPortal = resolveHorizontalMovement(
+          portal.x,
+          portal.z,
+          PLAYER_RADIUS,
+          room.colliders,
+          room.bounds,
+        );
+        expect(
+          Math.hypot(resolvedPortal.x - portal.x, resolvedPortal.z - portal.z),
+        ).toBeLessThanOrEqual(portal.radius);
+      }
+
+      for (const pad of room.jumpPads) {
+        const dist = Math.hypot(room.spawn.x - pad.x, room.spawn.z - pad.z);
+        expect(dist).toBeGreaterThan(pad.radius + PLAYER_RADIUS);
+      }
+
+      if (room.inspectZone) {
+        const dist = Math.hypot(
+          room.spawn.x - room.inspectZone.x,
+          room.spawn.z - room.inspectZone.z,
+        );
+        expect(dist).toBeGreaterThan(room.inspectZone.radius + PLAYER_RADIUS);
+        expect(room.inspectCamera).not.toBeNull();
+      }
+    }
+  });
+
+  it('matches PORTFOLIO_CONFIG control keys and default values on every room', () => {
+    for (const id of ALL_ROOM_IDS) {
+      const room = createRoom(id);
+      const params = room.getParams();
+      const specs = PORTFOLIO_CONFIG.rooms[id].controls;
+
+      expect(Object.keys(params).sort()).toEqual(
+        specs.map((c) => c.key).sort(),
+      );
+      for (const spec of specs) {
+        expect(params[spec.key]).toBe(spec.defaultValue);
+      }
+    }
+  });
+
+  it('builds, updates floor pulses, tags raycast targets, and disposes cleanly across all 6 rooms', () => {
+    for (const id of ALL_ROOM_IDS) {
+      const room = createRoom(id);
+      const scene = new THREE.Scene();
+      const originalBg = new THREE.Color('#123456');
+      const originalFog = new THREE.FogExp2(0x112233, 0.01);
+      scene.background = originalBg;
+      scene.fog = originalFog;
+
+      room.build(scene, 'high');
+      const roomRoot = scene.getObjectByName(`Room_${id}`);
+      expect(roomRoot).toBeDefined();
+
+      // Verify portal raycast tags match TriggerZone ids / targetRooms
+      const taggedPortalTargets = new Set<string>();
+      let inspectTaggedCount = 0;
+      roomRoot!.traverse((obj) => {
+        if (obj.userData.interactKind === 'portal' && obj.userData.portalTarget) {
+          taggedPortalTargets.add(String(obj.userData.portalTarget));
+        }
+        if (obj.userData.interactKind === 'inspect') {
+          inspectTaggedCount += 1;
+        }
+      });
+
+      for (const portal of room.portals) {
+        expect(taggedPortalTargets.has(portal.id)).toBe(true);
+        expect(taggedPortalTargets.has(portal.kind)).toBe(true);
+      }
+      if (room.inspectZone) {
+        expect(inspectTaggedCount).toBeGreaterThan(0);
+      }
+
+      if (id === 'nexus') {
+        expect(room.portals.map((p) => p.kind).sort()).toEqual([
+          'akira',
+          'cyberfix',
+          'katana',
+          'signal',
+          'vortex',
+        ]);
+        expect(room.jumpPads).toHaveLength(4);
+      } else {
+        expect(room.portals).toHaveLength(1);
+        expect(room.portals[0].kind).toBe('nexus');
+      }
+
+      // Run updates with moving & pulsing player state
+      const player = makePlayerState({
+        x: room.spawn.x,
+        z: room.spawn.z,
+        vx: 3.2,
+        lastPulseX: 1.5,
+        lastPulseZ: -2.5,
+        lastPulseAge: 0.12,
+      });
+      room.update(0.016, 1.0, player, 'high');
+      room.update(0.016, 1.016, player, 'eco');
+
+      const floorMesh = roomRoot!.getObjectByName('CyberDeckFloor') as THREE.Mesh;
+      const floorMat = floorMesh.material as THREE.ShaderMaterial;
+      expect(floorMat.uniforms.uTime.value).toBeCloseTo(1.016, 5);
+      expect(floorMat.uniforms.uPulsePos.value.x).toBeCloseTo(1.5, 5);
+      expect(floorMat.uniforms.uPulsePos.value.y).toBeCloseTo(-2.5, 5);
+      expect(floorMat.uniforms.uPulseAge.value).toBeCloseTo(0.12, 5);
+
+      // Spy on unique geometries & materials to confirm disposeObject3D frees GPU resources
+      const seenGeos = new Set<THREE.BufferGeometry>();
+      const seenMats = new Set<THREE.Material>();
+      const disposedGeos: Array<ReturnType<typeof vi.spyOn>> = [];
+      const disposedMats: Array<ReturnType<typeof vi.spyOn>> = [];
+      roomRoot!.traverse((obj) => {
+        const maybeMesh = obj as THREE.Mesh;
+        if (maybeMesh.geometry && !seenGeos.has(maybeMesh.geometry)) {
+          seenGeos.add(maybeMesh.geometry);
+          disposedGeos.push(vi.spyOn(maybeMesh.geometry, 'dispose'));
+        }
+        if (
+          maybeMesh.material &&
+          !Array.isArray(maybeMesh.material) &&
+          !seenMats.has(maybeMesh.material)
+        ) {
+          seenMats.add(maybeMesh.material);
+          disposedMats.push(vi.spyOn(maybeMesh.material, 'dispose'));
+        }
+      });
+
+      room.dispose();
+
+      expect(scene.getObjectByName(`Room_${id}`)).toBeUndefined();
+      expect(scene.background).toBe(originalBg);
+      expect(scene.fog).toBe(originalFog);
+      for (const spy of disposedGeos) {
+        expect(spy).toHaveBeenCalled();
+      }
+      for (const spy of disposedMats) {
+        expect(spy).toHaveBeenCalled();
+      }
+
+      // Safe no-ops after disposal and safe rebuild
+      room.update(0.016, 2.0, player, 'high');
+      room.dispose();
+      room.build(scene, 'eco');
+      expect(scene.getObjectByName(`Room_${id}`)).toBeDefined();
+      room.dispose();
+    }
+  });
+
+  it('binds AkiraOverdriveRoom shader overdrive, glitchWarp, and palette parameters', () => {
+    const room = createRoom('akira');
+    const scene = new THREE.Scene();
+    room.build(scene, 'high');
+
+    const coreMesh = scene.getObjectByName('AkiraPlasmaCore') as THREE.Mesh;
+    const coreMat = coreMesh.material as THREE.ShaderMaterial;
+
+    room.setParam('overdrive', 2.2);
+    room.setParam('glitchWarp', 1.1);
+    room.setParam('palette', 'ACID-VIOLET');
+    room.setParam('overdrive', Number.NaN);
+
+    expect(room.getParams()).toEqual({
+      overdrive: 2.2,
+      glitchWarp: 1.1,
+      palette: 'ACID-VIOLET',
+    });
+    expect(coreMat.uniforms.uOverdrive.value).toBeCloseTo(2.2, 5);
+    expect(coreMat.uniforms.uGlitch.value).toBeCloseTo(1.1, 5);
+    expect(coreMat.uniforms.uPaletteMix.value).toBeCloseTo(1.0, 5);
+
+    room.dispose();
+  });
+
+  it('binds KatanaTypeRoom scrollSpeed, glitchFlicker, wireframe, and floor tempo plates', () => {
+    const room = createRoom('katana');
+    const scene = new THREE.Scene();
+    room.build(scene, 'high');
+
+    room.setParam('scrollSpeed', -1.5);
+    room.setParam('glitchFlicker', false);
+    room.setParam('wireframe', true);
+
+    expect(room.getParams()).toEqual({
+      scrollSpeed: -1.5,
+      glitchFlicker: false,
+      wireframe: true,
+    });
+
+    // Collect scrolling billboard textures and verify UV scroll & tempo plate boost
+    const scrollingTexs: THREE.Texture[] = [];
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshBasicMaterial && obj.material.map) {
+        if (obj.material.map.wrapS === THREE.RepeatWrapping && obj.material.map.wrapT === THREE.RepeatWrapping) {
+          scrollingTexs.push(obj.material.map);
+        }
+      }
+    });
+    expect(scrollingTexs.length).toBeGreaterThan(0);
+    const beforeOffsetX = scrollingTexs[0].offset.x;
+    const beforeOffsetY = scrollingTexs[0].offset.y;
+
+    // Step onto tempo trigger plate at (-2.8, 2.5) and verify update scrolls textures & runs smoothly
+    const onPlatePlayer = makePlayerState({ x: -2.8, z: 2.5, y: 0 });
+    room.update(0.05, 1.0, onPlatePlayer, 'high');
+    const moved = scrollingTexs.some(
+      (t, i) => i === 0 && (t.offset.x !== beforeOffsetX || t.offset.y !== beforeOffsetY),
+    );
+    expect(moved).toBe(true);
+
+    let wireframeCount = 0;
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+        if (obj.material.wireframe) wireframeCount += 1;
+      }
+    });
+    expect(wireframeCount).toBeGreaterThan(0);
+
+    room.dispose();
+  });
+
+  it('scales NeuralVortexRoom particles (3,000 eco vs 6,000 high) and injects shockwaves from mascot pulses', () => {
+    const ecoRoom = createRoom('vortex');
+    const ecoScene = new THREE.Scene();
+    ecoRoom.build(ecoScene, 'eco');
+    const ecoPoints = ecoScene.getObjectByName(
+      'NeuralVortexParticles',
+    ) as THREE.Points;
+    expect(ecoPoints.geometry.getAttribute('position').count).toBe(3000);
+    ecoRoom.dispose();
+
+    const highRoom = createRoom('vortex');
+    const highScene = new THREE.Scene();
+    highRoom.build(highScene, 'high');
+    const highPoints = highScene.getObjectByName(
+      'NeuralVortexParticles',
+    ) as THREE.Points;
+    const posAttr = highPoints.geometry.getAttribute(
+      'position',
+    ) as THREE.BufferAttribute;
+    expect(posAttr.count).toBe(6000);
+
+    highRoom.setParam('swarmMode', 'NET BURST');
+    highRoom.setParam('turbulence', 1.6);
+    expect(highRoom.getParams()).toEqual({
+      swarmMode: 'NET BURST',
+      turbulence: 1.6,
+    });
+
+    // Baseline frame without pulse
+    highRoom.update(0.016, 1.0, makePlayerState({ x: 3, z: 0, lastPulseAge: 10 }), 'high');
+    const beforeX = posAttr.getX(0);
+
+    // Inject radial electromagnetic shockwave from mascot jump near particles
+    highRoom.update(
+      0.016,
+      1.016,
+      makePlayerState({ x: 3, y: 0.4, z: 0, vx: 6, lastPulseX: 3, lastPulseZ: 0, lastPulseAge: 0.01 }),
+      'high',
+    );
+    expect(posAttr.getX(0)).not.toBe(beforeX);
+
+    highRoom.dispose();
+  });
+
+  it('explodes CyberfixRigRoom sub-parts along local normals and bounces spring crates on mascot bump', () => {
+    const room = createRoom('cyberfix');
+    const scene = new THREE.Scene();
+    room.build(scene, 'high');
+
+    const rigPivot = scene.getObjectByName('CyberfixVisorRig')!;
+    const firstChild = rigPivot.children[2]; // first explodable sub-part
+    const restDist = firstChild.position.length();
+
+    room.setParam('explodeAssembly', 1.0);
+    room.setParam('wireframe', true);
+    room.update(0.25, 0.5, makePlayerState({ x: 0, z: 7.8 }), 'high');
+
+    expect(room.getParams()).toEqual({
+      explodeAssembly: 1.0,
+      wireframe: true,
+    });
+    expect(firstChild.position.length()).toBeGreaterThan(restDist + 0.5);
+
+    // Bump crate 0 anchored at (-5.6, -2.8)
+    const crate = scene.getObjectByName('SpringCrate_0')!;
+    const homeX = crate.position.x;
+    const homeZ = crate.position.z;
+
+    room.update(
+      0.016,
+      0.55,
+      makePlayerState({ x: -5.3, z: -2.8, vx: -5.0 }),
+      'high',
+    );
+    room.update(0.05, 0.6, makePlayerState({ x: -5.3, z: -2.8 }), 'high');
+
+    const displaced = Math.hypot(crate.position.x - homeX, crate.position.z - homeZ);
+    expect(displaced).toBeGreaterThan(0.1);
+
+    // Step away and let damped spring pull crate back toward home anchor
+    const farPlayer = makePlayerState({ x: 0, z: 7.8 });
+    for (let i = 0; i < 40; i += 1) {
+      room.update(0.05, 0.65 + i * 0.05, farPlayer, 'high');
+    }
+    const settledDist = Math.hypot(crate.position.x - homeX, crate.position.z - homeZ);
+    expect(settledDist).toBeLessThan(0.15);
+
+    room.dispose();
+  });
+
+  it('animates NetrunnerSignalRoom CRT waveforms and orbiting capability badges', () => {
+    const room = createRoom('signal');
+    const scene = new THREE.Scene();
+    room.build(scene, 'high');
+
+    const badge = scene.getObjectByName('CapabilityBadge_GLSL')!;
+    const initialX = badge.position.x;
+
+    const crt = scene.getObjectByName('CrtMonitor_0')!;
+    const waveLine = crt.children.find((c) => c instanceof THREE.Line) as THREE.Line;
+    const waveAttr = waveLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+
+    room.update(0.016, 0.0, makePlayerState({ x: 0, z: 7.5 }), 'high');
+    const waveY0 = waveAttr.getY(6);
+
+    room.update(0.016, 1.4, makePlayerState({ x: 0, z: 7.5 }), 'high');
+    expect(badge.position.x).not.toBe(initialX);
+    expect(waveAttr.getY(6)).not.toBe(waveY0);
+
+    room.dispose();
+  });
+});
