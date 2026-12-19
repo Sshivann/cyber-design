@@ -241,9 +241,10 @@ describe('Cyber UI Layer', () => {
     helpBtn.click();
     const modal = hudRoot.querySelector('[data-role="controls-modal"]')!;
     expect(modal).not.toBeNull();
-    expect(modal.textContent).toContain('[WASD / ARROWS] MOVE');
+    expect(modal.textContent).toContain('[WASD / ARROWS] ROAM CITY');
     expect(modal.textContent).toContain('[SPACE] JUMP / DOUBLE BOOST');
-    expect(modal.textContent).toContain('[E / CLICK] PORTAL & INSPECT');
+    expect(modal.textContent).toContain('[E / CLICK] INSPECT EXHIBIT');
+    expect(modal.textContent).toContain('[00–05] FAST TRAVEL');
 
     const closeHelpBtn = hudRoot.querySelector<HTMLButtonElement>(
       '[data-action="close-help"]',

@@ -1,16 +1,20 @@
 import { PORTFOLIO_CONFIG, type RoomId } from '../data/portfolio';
+import { DISTRICT_LAYOUTS, DISTRICT_ORDER } from '../engine/cityLayout';
 import type { WorldEngine, WorldSnapshot } from '../engine/worldEngine';
 import { createEl, resolveHudMount, ROOM_ORDER, ROOM_SHORT_LABELS } from './dom';
 
 const LEGEND_DIM_DELAY_MS = 4500;
+const RADAR_SIZE = 128;
+const RADAR_WORLD_SPAN = 108;
 
 const MODAL_KEYBINDS: ReadonlyArray<readonly [string, string]> = [
-  ['[WASD / ARROWS]', 'MOVE'],
+  ['[WASD / ARROWS]', 'ROAM CITY'],
   ['[SPACE]', 'JUMP / DOUBLE BOOST'],
   ['[DRAG]', 'ORBIT CAMERA'],
   ['[SCROLL]', 'ZOOM'],
   ['[CLICK FLOOR]', 'WALK'],
-  ['[E / CLICK]', 'PORTAL & INSPECT'],
+  ['[E / CLICK]', 'INSPECT EXHIBIT'],
+  ['[00–05]', 'FAST TRAVEL'],
   ['[M]', 'SFX'],
   ['[ESC]', 'CLOSE'],
 ];
@@ -44,11 +48,15 @@ export class HudController {
   private readonly bottomCenterEl: HTMLDivElement;
   private readonly promptBtn: HTMLButtonElement;
   private readonly legendEl: HTMLDivElement;
+  private readonly radarEl: HTMLDivElement;
+  private readonly radarCanvas: HTMLCanvasElement;
+  private readonly radarCtx: CanvasRenderingContext2D | null;
 
   private modalBackdropEl: HTMLDivElement | null = null;
   private modalKeydownCleanup: (() => void) | null = null;
   private snapshot: WorldSnapshot;
   private legendDimTimer: ReturnType<typeof setTimeout> | null = null;
+  private radarRafId: number | null = null;
   private legendDimmed = false;
   private disposed = false;
 
@@ -153,10 +161,22 @@ export class HudController {
     }
 
     this.bottomCenterEl.appendChild(this.legendEl);
-    this.shellEl.append(topBar, this.bottomCenterEl);
+
+    this.radarEl = createEl('div', 'city-radar cyber-panel');
+    this.radarEl.dataset.role = 'city-radar';
+    this.radarEl.setAttribute('aria-hidden', 'true');
+    const radarLabel = createEl('span', 'city-radar__label', 'RADAR // 100M');
+    this.radarCanvas = createEl('canvas', 'city-radar__canvas');
+    this.radarCanvas.width = RADAR_SIZE;
+    this.radarCanvas.height = RADAR_SIZE;
+    this.radarCtx = this.radarCanvas.getContext?.('2d') ?? null;
+    this.radarEl.append(this.radarCanvas, radarLabel);
+
+    this.shellEl.append(topBar, this.bottomCenterEl, this.radarEl);
     this.mountEl.appendChild(this.shellEl);
 
     this.setupLegendAutoDim();
+    this.startRadarLoop();
 
     this.unsubscribe = this.engine.subscribe((snapshot) => {
       this.render(snapshot);
@@ -169,6 +189,10 @@ export class HudController {
     }
     this.disposed = true;
     this.unsubscribe();
+    if (this.radarRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.radarRafId);
+      this.radarRafId = null;
+    }
     if (this.legendDimTimer !== null) {
       clearTimeout(this.legendDimTimer);
       this.legendDimTimer = null;
@@ -221,6 +245,10 @@ export class HudController {
       'is-hidden',
       snapshot.inspecting || snapshot.showControlsHelp,
     );
+    this.radarEl.classList.toggle(
+      'is-hidden',
+      snapshot.inspecting || snapshot.showControlsHelp,
+    );
 
     if (snapshot.showControlsHelp) {
       this.mountControlsModal();
@@ -235,7 +263,10 @@ export class HudController {
       if (snapshot.nearPortal) {
         promptLabel = `[E] JACK IN // ${snapshot.nearPortal.label}`;
       } else if (snapshot.nearInspect) {
-        promptLabel = `[E] INSPECT // ${roomTitle}`;
+        const inspectTitle = snapshot.nearInspectRoom
+          ? PORTFOLIO_CONFIG.rooms[snapshot.nearInspectRoom].title
+          : roomTitle;
+        promptLabel = `[E] INSPECT // ${inspectTitle}`;
       }
     }
 
@@ -374,5 +405,95 @@ export class HudController {
       () => window.removeEventListener('keydown', onActivity),
       () => window.removeEventListener('pointerdown', onActivity),
     );
+  }
+
+  private startRadarLoop(): void {
+    if (
+      !this.radarCtx ||
+      typeof requestAnimationFrame !== 'function' ||
+      typeof this.engine.getPlayerPosition !== 'function'
+    ) {
+      return;
+    }
+
+    const drawFrame = () => {
+      if (this.disposed) {
+        return;
+      }
+      this.drawRadar();
+      this.radarRafId = requestAnimationFrame(drawFrame);
+    };
+
+    this.drawRadar();
+    this.radarRafId = requestAnimationFrame(drawFrame);
+  }
+
+  private drawRadar(): void {
+    const ctx = this.radarCtx;
+    if (!ctx || typeof this.engine.getPlayerPosition !== 'function') {
+      return;
+    }
+    const size = RADAR_SIZE;
+    const half = size * 0.5;
+    const scale = size / RADAR_WORLD_SPAN;
+    const toX = (wx: number) => half + wx * scale;
+    const toY = (wz: number) => half + wz * scale;
+
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = 'rgba(4, 6, 15, 0.88)';
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(half, 0);
+    ctx.lineTo(half, size);
+    ctx.moveTo(0, half);
+    ctx.lineTo(size, half);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(154, 165, 202, 0.34)';
+    ctx.lineWidth = 2;
+    for (const id of DISTRICT_ORDER) {
+      if (id === 'nexus') continue;
+      const d = DISTRICT_LAYOUTS[id];
+      ctx.beginPath();
+      ctx.moveTo(toX(0), toY(0));
+      ctx.lineTo(toX(d.centerX), toY(d.centerZ));
+      ctx.stroke();
+    }
+
+    for (const id of DISTRICT_ORDER) {
+      const d = DISTRICT_LAYOUTS[id];
+      const meta = PORTFOLIO_CONFIG.rooms[id];
+      const active = id === this.snapshot.roomId;
+      const dx = toX(d.centerX);
+      const dy = toY(d.centerZ);
+      ctx.fillStyle = meta.accent;
+      ctx.beginPath();
+      ctx.arc(dx, dy, active ? 5.2 : 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      if (active) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
+
+    const pos = this.engine.getPlayerPosition();
+    const px = toX(pos.x);
+    const py = toY(pos.z);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(-pos.yaw + Math.PI);
+    ctx.fillStyle = '#00f0ff';
+    ctx.beginPath();
+    ctx.moveTo(0, -6);
+    ctx.lineTo(4.2, 4.5);
+    ctx.lineTo(0, 2.2);
+    ctx.lineTo(-4.2, 4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 }

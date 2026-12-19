@@ -54,6 +54,29 @@ export interface RoomMeta {
   capabilities?: string[];
 }
 
+export type CyberReelKind =
+  | 'cyber-tunnel'
+  | 'mecha-hud'
+  | 'neural-matrix'
+  | 'akira-pulse'
+  | 'audio-wave';
+
+export interface CyberBillboardConfig {
+  id: string;
+  title: string;
+  subtitle: string;
+  reel: CyberReelKind;
+  accent: string;
+  secondary: string;
+  position: [number, number, number];
+  screenCenterY: number;
+  rotationY: number;
+  width: number;
+  height: number;
+  /** Optional local `.mp4`/`.webm` clip path (e.g. `'/videos/akira.mp4'`). Falls back to procedural cyber reel if omitted or unavailable. */
+  videoUrl?: string;
+}
+
 export interface PortfolioConfig {
   identity: {
     handle: string;
@@ -62,6 +85,7 @@ export interface PortfolioConfig {
     location: string;
   };
   rooms: Record<RoomId, RoomMeta>;
+  billboards: CyberBillboardConfig[];
   contact: {
     email: string;
     availability: string;
@@ -286,6 +310,138 @@ export const PORTFOLIO_CONFIG: PortfolioConfig = {
       ],
     },
   },
+  billboards: [
+    {
+      id: 'bb-nexus-nw',
+      title: 'NEO-SECTOR // LIVE',
+      subtitle: 'HYPERWAY FEED 01',
+      reel: 'cyber-tunnel',
+      accent: '#00f0ff',
+      secondary: '#ff2a55',
+      position: [-15.5, 0, -15.5],
+      screenCenterY: 6.4,
+      rotationY: Math.PI * 0.25,
+      width: 11.2,
+      height: 6.3,
+    },
+    {
+      id: 'bb-nexus-ne',
+      title: 'OPTIC // GEN-02',
+      subtitle: 'CYBERNETIC VISION',
+      reel: 'mecha-hud',
+      accent: '#ff2a55',
+      secondary: '#fcee0a',
+      position: [15.5, 0, -15.5],
+      screenCenterY: 6.4,
+      rotationY: -Math.PI * 0.25,
+      width: 11.2,
+      height: 6.3,
+    },
+    {
+      id: 'bb-katana-crown',
+      title: 'KATANA // BROADCAST',
+      subtitle: 'STREAM 02.99 // 60FPS',
+      reel: 'neural-matrix',
+      accent: '#00f0ff',
+      secondary: '#fcee0a',
+      position: [0, 0, -47.5],
+      screenCenterY: 9.8,
+      rotationY: 0,
+      width: 18,
+      height: 8.6,
+    },
+    {
+      id: 'bb-katana-west',
+      title: 'SUB-BASS // ARRAY',
+      subtitle: 'SIGNAL PULSE',
+      reel: 'audio-wave',
+      accent: '#fcee0a',
+      secondary: '#00f0ff',
+      position: [-16, 0, -34],
+      screenCenterY: 7.4,
+      rotationY: Math.PI * 0.5,
+      width: 10.8,
+      height: 6.0,
+    },
+    {
+      id: 'bb-katana-east',
+      title: 'WARP // CORRIDOR',
+      subtitle: 'VECTOR DRIVE',
+      reel: 'cyber-tunnel',
+      accent: '#ff2a55',
+      secondary: '#00f0ff',
+      position: [16, 0, -34],
+      screenCenterY: 7.4,
+      rotationY: -Math.PI * 0.5,
+      width: 10.8,
+      height: 6.0,
+    },
+    {
+      id: 'bb-akira-west',
+      title: 'AKIRA // OVERDRIVE',
+      subtitle: 'CORE TELEMETRY',
+      reel: 'akira-pulse',
+      accent: '#ff2a55',
+      secondary: '#00f0ff',
+      position: [-47.5, 0, 0],
+      screenCenterY: 8.2,
+      rotationY: Math.PI * 0.5,
+      width: 15.2,
+      height: 7.6,
+    },
+    {
+      id: 'bb-vortex-east',
+      title: 'NEURAL // SWARM',
+      subtitle: 'DEEP NET STREAM',
+      reel: 'neural-matrix',
+      accent: '#a855f7',
+      secondary: '#ff2a85',
+      position: [47.5, 0, 0],
+      screenCenterY: 8.2,
+      rotationY: -Math.PI * 0.5,
+      width: 15.2,
+      height: 7.6,
+    },
+    {
+      id: 'bb-cyberfix-sw',
+      title: 'CYBERFIX // DIAGNOSTIC',
+      subtitle: 'HARDWARE FEED 04',
+      reel: 'mecha-hud',
+      accent: '#10f5c4',
+      secondary: '#ff2a55',
+      position: [-40.5, 0, 40.5],
+      screenCenterY: 7.6,
+      rotationY: Math.PI * 0.75,
+      width: 13.4,
+      height: 6.9,
+    },
+    {
+      id: 'bb-signal-se',
+      title: 'UPLINK // LIVE WAVE',
+      subtitle: 'COMMS CHANNEL 05',
+      reel: 'audio-wave',
+      accent: '#ff7b54',
+      secondary: '#00f0ff',
+      position: [40.5, 0, 40.5],
+      screenCenterY: 7.6,
+      rotationY: -Math.PI * 0.75,
+      width: 13.4,
+      height: 6.9,
+    },
+    {
+      id: 'bb-south-hero',
+      title: 'NIGHT GRID // ON AIR',
+      subtitle: 'GEN-02 DESIGN LAB',
+      reel: 'akira-pulse',
+      accent: '#ff2a55',
+      secondary: '#fcee0a',
+      position: [0, 0, 44],
+      screenCenterY: 8.0,
+      rotationY: Math.PI,
+      width: 16.4,
+      height: 7.8,
+    },
+  ],
   contact: {
     email: 'signal@cyberlab.design',
     availability: 'AVAILABLE FOR CREATIVE TECH & INTERACTIVE 3D COMMISSIONS',

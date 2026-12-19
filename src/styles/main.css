@@ -1200,3 +1200,45 @@ body {
     display: none;
   }
 }
+
+/* Open-World Desktop Mini-Radar */
+.city-radar {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.city-radar.is-hidden {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.city-radar__canvas {
+  display: block;
+  width: 116px;
+  height: 116px;
+  border: 1px solid rgba(0, 240, 255, 0.26);
+}
+
+.city-radar__label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--room-accent);
+  text-transform: uppercase;
+}
+
+@media (pointer: coarse), (max-width: 768px) {
+  .city-radar {
+    display: none;
+  }
+}

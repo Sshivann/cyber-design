@@ -24,7 +24,7 @@ function bootstrap(): AppHandle {
     };
   }
 
-  const engine = new WorldEngine(mountEl);
+  const engine = new WorldEngine(mountEl, { mode: 'open-world' });
   const hud = new HudController(engine, hudRoot);
   const drawer = new InspectDrawer(engine, hudRoot);
   const touch = new TouchControls(engine, hudRoot);

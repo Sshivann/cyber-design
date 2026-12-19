@@ -22,6 +22,8 @@ import {
   type PlayerState,
 } from './playerController';
 import { RoomTransitionController } from './roomFlow';
+import { OpenWorldCity } from '../world/OpenWorldCity';
+import { detectActiveDistrict } from './cityLayout';
 import { WarpGlitchShader } from './shaders';
 
 export type { QualityMode, RoomParamValue } from '../rooms/types';
@@ -30,6 +32,7 @@ export interface WorldSnapshot {
   roomId: RoomId;
   nearPortal: TriggerZone<RoomId> | null;
   nearInspect: boolean;
+  nearInspectRoom?: RoomId | null;
   inspecting: boolean;
   sfxEnabled: boolean;
   quality: QualityMode;
@@ -57,6 +60,7 @@ export interface RenderPipeline {
 }
 
 export interface WorldEngineOptions {
+  mode?: 'rooms' | 'open-world';
   initialRoom?: RoomId;
   initialQuality?: QualityMode;
   audio?: CyberAudioEngine;
@@ -94,7 +98,7 @@ const DIRECTIONAL_KEY_CODES = new Set<string>(MOVEMENT_KEYS_TO_RELEASE);
 
 type PendingInteraction =
   | { kind: 'portal'; target: RoomId }
-  | { kind: 'inspect' };
+  | { kind: 'inspect'; roomId?: RoomId };
 
 interface WaypointReticleHandle {
   group: THREE.Group;
@@ -370,8 +374,10 @@ export class WorldEngine {
 
   private readonly subscribers = new Set<(snapshot: WorldSnapshot) => void>();
 
+  private readonly mode: 'rooms' | 'open-world';
   private pipeline: RenderPipeline | null = null;
   private currentRoom: CyberRoom | null = null;
+  private openWorld: OpenWorldCity | null = null;
   private raycastMeshes: THREE.Object3D[] = [];
   private resizeObserver: ResizeObserver | null = null;
   private listenerCleanups: Array<() => void> = [];
@@ -381,6 +387,7 @@ export class WorldEngine {
   private quality: QualityMode;
   private nearPortal: TriggerZone<RoomId> | null = null;
   private nearInspect = false;
+  private nearInspectRoom: RoomId | null = null;
   private inspecting = false;
   private showControlsHelp = false;
   private lastEmittedSnapshot: WorldSnapshot | null = null;
@@ -406,6 +413,7 @@ export class WorldEngine {
 
   constructor(mountEl: HTMLElement, options: WorldEngineOptions = {}) {
     this.mountEl = mountEl;
+    this.mode = options.mode ?? 'rooms';
     this.roomId = options.initialRoom ?? 'nexus';
     this.quality = options.initialQuality ?? 'high';
     this.audio = options.audio ?? new CyberAudioEngine();
@@ -438,7 +446,11 @@ export class WorldEngine {
     this.enterRoom(this.roomId, false);
     this.syncViewportSize();
     this.mascot.update(0, 0, this.player.state);
-    this.currentRoom?.update(0, 0, this.player.state, this.quality);
+    if (this.openWorld) {
+      this.openWorld.update(0, 0, this.player.state, this.quality, this.nearInspectRoom);
+    } else {
+      this.currentRoom?.update(0, 0, this.player.state, this.quality);
+    }
     this.cameraRig.update(0.016, this.player.state);
     this.pipeline.setWarpUniforms(0, 0, 0);
     this.pipeline.render();
@@ -558,23 +570,23 @@ export class WorldEngine {
   }
 
   public openInspect(): void {
-    if (
-      this.disposed ||
-      this.inspecting ||
-      this.transition.isTransitioning() ||
-      !this.currentRoom ||
-      !this.currentRoom.inspectCamera
-    ) {
+    if (this.disposed || this.inspecting || this.transition.isTransitioning()) {
       return;
     }
 
+    const inspectRoomId = this.openWorld ? this.nearInspectRoom : this.roomId;
+    const pose = this.openWorld
+      ? (inspectRoomId ? this.openWorld.getInspectCamera(inspectRoomId) : null)
+      : (this.currentRoom?.inspectCamera ?? null);
+    if (!pose || !inspectRoomId) {
+      return;
+    }
+
+    this.roomId = inspectRoomId;
     this.inspecting = true;
     this.pendingAction = null;
     this.player.state.waypoint = null;
-    this.cameraRig.setInspectPose(
-      this.currentRoom.inspectCamera.target,
-      this.currentRoom.inspectCamera.pos,
-    );
+    this.cameraRig.setInspectPose(pose.target, pose.pos);
     this.audio.playClick();
     this.emitSnapshot();
   }
@@ -590,14 +602,29 @@ export class WorldEngine {
   }
 
   public setRoomParam(key: string, val: RoomParamValue): void {
-    if (this.disposed || !this.currentRoom) {
+    if (this.disposed) {
       return;
     }
-    this.currentRoom.setParam(key, val);
+    if (this.openWorld) {
+      this.openWorld.setDistrictParam(this.roomId, key, val);
+      return;
+    }
+    this.currentRoom?.setParam(key, val);
   }
 
   public getRoomParams(): Record<string, RoomParamValue> {
+    if (this.openWorld) {
+      return this.openWorld.getDistrictParams(this.roomId);
+    }
     return this.currentRoom ? this.currentRoom.getParams() : {};
+  }
+
+  public getPlayerPosition(): { x: number; z: number; yaw: number } {
+    return {
+      x: this.player.state.x,
+      z: this.player.state.z,
+      yaw: this.player.state.yaw,
+    };
   }
 
   public getSnapshot(): WorldSnapshot {
@@ -605,6 +632,7 @@ export class WorldEngine {
       roomId: this.roomId,
       nearPortal: this.nearPortal,
       nearInspect: this.nearInspect,
+      nearInspectRoom: this.nearInspectRoom,
       inspecting: this.inspecting,
       sfxEnabled: this.audio.isEnabled(),
       quality: this.quality,
@@ -647,6 +675,9 @@ export class WorldEngine {
     this.currentRoom?.dispose();
     this.currentRoom = null;
 
+    this.openWorld?.dispose();
+    this.openWorld = null;
+
     this.mascot.dispose();
     disposeObject3D(this.reticle.group);
 
@@ -669,8 +700,32 @@ export class WorldEngine {
     this.inspecting = false;
     this.cameraRig.clearInspectPose();
     this.pendingAction = null;
-    this.raycastMeshes = [];
 
+    if (this.mode === 'open-world') {
+      if (!this.openWorld) {
+        this.openWorld = new OpenWorldCity();
+        this.openWorld.build(this.scene, this.quality);
+        this.collectRaycastTargetsFromRoot(this.openWorld.getRoot());
+      }
+      const spawn = this.openWorld.getDistrictSpawn(roomId);
+      this.roomId = roomId;
+      this.player.resetAt(spawn.x, spawn.z, spawn.yaw);
+      this.player.setWarping(this.transition.isTransitioning());
+      const behindMascotCameraYaw = Math.atan2(
+        Math.sin(spawn.yaw - Math.PI),
+        Math.cos(spawn.yaw - Math.PI),
+      );
+      this.cameraRig.snapTo({ x: spawn.x, y: 0, z: spawn.z }, behindMascotCameraYaw);
+      this.nearPortal = null;
+      this.nearInspect = false;
+      this.nearInspectRoom = null;
+      if (emit) {
+        this.emitSnapshot();
+      }
+      return;
+    }
+
+    this.raycastMeshes = [];
     this.currentRoom?.dispose();
 
     const nextRoom = createRoom(roomId);
@@ -698,6 +753,7 @@ export class WorldEngine {
 
     this.nearPortal = null;
     this.nearInspect = false;
+    this.nearInspectRoom = null;
     if (emit) {
       this.emitSnapshot();
     }
@@ -708,8 +764,12 @@ export class WorldEngine {
     if (!roomRoot) {
       return;
     }
+    this.collectRaycastTargetsFromRoot(roomRoot);
+  }
+
+  private collectRaycastTargetsFromRoot(root: THREE.Object3D): void {
     const meshes: THREE.Object3D[] = [];
-    roomRoot.traverse((obj) => {
+    root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh) || !obj.visible) {
         return;
       }
@@ -765,14 +825,15 @@ export class WorldEngine {
     const warping = this.transition.isTransitioning();
     this.player.setWarping(warping);
 
-    if (this.currentRoom && !warping) {
+    const activeWorld = this.openWorld ?? this.currentRoom;
+    if (activeWorld && !warping) {
       if (!this.inspecting) {
         const events = this.player.update(
           dt,
           this.cameraRig.getYaw(),
-          this.currentRoom.colliders,
-          this.currentRoom.bounds,
-          this.currentRoom.jumpPads,
+          activeWorld.colliders,
+          activeWorld.bounds,
+          activeWorld.jumpPads,
           this.audio,
         );
         this.handlePlayerEvents(events);
@@ -785,7 +846,11 @@ export class WorldEngine {
 
     this.mascot.update(dt, this.elapsed, this.player.state);
     this.reticle.update(this.elapsed, this.player.state.waypoint);
-    this.currentRoom?.update(dt, this.elapsed, this.player.state, this.quality);
+    if (this.openWorld) {
+      this.openWorld.update(dt, this.elapsed, this.player.state, this.quality, this.nearInspectRoom);
+    } else {
+      this.currentRoom?.update(dt, this.elapsed, this.player.state, this.quality);
+    }
     this.cameraRig.update(dt, this.player.state);
 
     const warpIntensity = warping
@@ -830,12 +895,46 @@ export class WorldEngine {
   }
 
   private evaluateProximityAndPending(): void {
-    if (!this.currentRoom) {
+    const px = this.player.state.x;
+    const pz = this.player.state.z;
+
+    if (this.openWorld) {
+      const nextDistrict = this.inspecting ? this.roomId : detectActiveDistrict(px, pz);
+      const nearZone = findNearestTrigger(px, pz, this.openWorld.inspectZones);
+      const nearInspectNow = nearZone !== null;
+      const nearInspectRoomNow = nearZone ? nearZone.kind : null;
+
+      if (this.pendingAction) {
+        if (this.pendingAction.kind === 'inspect' && nearZone && !this.inspecting) {
+          this.pendingAction = null;
+          this.player.state.waypoint = null;
+          this.nearInspect = true;
+          this.nearInspectRoom = nearZone.kind;
+          this.openInspect();
+          return;
+        }
+        if (this.player.state.waypoint === null) {
+          this.pendingAction = null;
+        }
+      }
+
+      if (
+        this.roomId !== nextDistrict ||
+        this.nearInspect !== nearInspectNow ||
+        this.nearInspectRoom !== nearInspectRoomNow
+      ) {
+        this.roomId = nextDistrict;
+        this.nearPortal = null;
+        this.nearInspect = nearInspectNow;
+        this.nearInspectRoom = nearInspectRoomNow;
+        this.emitSnapshot();
+      }
       return;
     }
 
-    const px = this.player.state.x;
-    const pz = this.player.state.z;
+    if (!this.currentRoom) {
+      return;
+    }
 
     const insidePortal = findNearestTrigger(px, pz, this.currentRoom.portals);
     const promptPortal = findNearestPortalInRange(
@@ -1152,7 +1251,8 @@ export class WorldEngine {
   }
 
   private handleCanvasClick(clientX: number, clientY: number): void {
-    if (!this.pipeline || !this.currentRoom) {
+    const activeBounds = this.openWorld?.bounds ?? this.currentRoom?.bounds;
+    if (!this.pipeline || !activeBounds) {
       return;
     }
 
@@ -1205,27 +1305,45 @@ export class WorldEngine {
           }
         }
 
-        if (hitData.interactKind === 'inspect' && this.currentRoom.inspectZone) {
-          const iz = this.currentRoom.inspectZone;
-          const dist = Math.hypot(
-            this.player.state.x - iz.x,
-            this.player.state.z - iz.z,
-          );
-          if (dist <= iz.radius) {
-            this.openInspect();
-          } else {
-            this.pendingAction = { kind: 'inspect' };
-            this.player.setWaypoint(iz.x, iz.z);
-            this.audio.playClick();
+        if (hitData.interactKind === 'inspect') {
+          if (this.openWorld) {
+            const targetRoom = hitData.inspectRoom as RoomId | undefined;
+            const iz = this.openWorld.inspectZones.find((z) => z.kind === targetRoom);
+            if (iz) {
+              const dist = Math.hypot(this.player.state.x - iz.x, this.player.state.z - iz.z);
+              if (dist <= iz.radius) {
+                this.nearInspect = true;
+                this.nearInspectRoom = iz.kind;
+                this.openInspect();
+              } else {
+                this.pendingAction = { kind: 'inspect', roomId: iz.kind };
+                this.player.setWaypoint(iz.x, iz.z);
+                this.audio.playClick();
+              }
+              return;
+            }
+          } else if (this.currentRoom?.inspectZone) {
+            const iz = this.currentRoom.inspectZone;
+            const dist = Math.hypot(
+              this.player.state.x - iz.x,
+              this.player.state.z - iz.z,
+            );
+            if (dist <= iz.radius) {
+              this.openInspect();
+            } else {
+              this.pendingAction = { kind: 'inspect' };
+              this.player.setWaypoint(iz.x, iz.z);
+              this.audio.playClick();
+            }
+            return;
           }
-          return;
         }
 
         if (hitData.walkableFloor === true) {
           const clamped = clampPointToBounds(
             hit.point.x,
             hit.point.z,
-            this.currentRoom.bounds,
+            activeBounds,
           );
           this.pendingAction = null;
           this.player.setWaypoint(clamped.x, clamped.z);
@@ -1246,7 +1364,7 @@ export class WorldEngine {
     const clamped = clampPointToBounds(
       hitFloor.x,
       hitFloor.z,
-      this.currentRoom.bounds,
+      activeBounds,
     );
     this.pendingAction = null;
     this.player.setWaypoint(clamped.x, clamped.z);
@@ -1256,7 +1374,7 @@ export class WorldEngine {
   private pickValidClickHit(
     hits: readonly THREE.Intersection[],
   ): THREE.Intersection | null {
-    if (hits.length === 0 || !this.currentRoom) {
+    if (hits.length === 0 || (!this.currentRoom && !this.openWorld)) {
       return null;
     }
 
@@ -1320,6 +1438,7 @@ export class WorldEngine {
       prev.roomId === next.roomId &&
       (prev.nearPortal?.id ?? null) === (next.nearPortal?.id ?? null) &&
       prev.nearInspect === next.nearInspect &&
+      (prev.nearInspectRoom ?? null) === (next.nearInspectRoom ?? null) &&
       prev.inspecting === next.inspecting &&
       prev.sfxEnabled === next.sfxEnabled &&
       prev.quality === next.quality &&

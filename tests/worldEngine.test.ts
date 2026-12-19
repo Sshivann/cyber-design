@@ -165,6 +165,7 @@ describe('WorldEngine', () => {
       roomId: 'nexus',
       nearPortal: null,
       nearInspect: false,
+      nearInspectRoom: null,
       inspecting: false,
       sfxEnabled: true,
       quality: 'high',
