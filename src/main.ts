@@ -9,14 +9,19 @@ interface AppHandle {
   dispose(): void;
 }
 
-async function bootstrap(): Promise<AppHandle> {
+function bootstrap(): AppHandle {
   const preloader = new PreloaderController();
   const mountEl = document.getElementById('webgl-mount');
   const hudRoot = document.getElementById('hud-root');
 
   if (!mountEl) {
     preloader.setStatus('ERR // MISSING #webgl-mount');
-    throw new Error('Missing #webgl-mount container');
+    console.error('[cyber-portfolio] missing #webgl-mount container');
+    return {
+      dispose: () => {
+        preloader.dispose();
+      },
+    };
   }
 
   const engine = new WorldEngine(mountEl);
@@ -24,43 +29,54 @@ async function bootstrap(): Promise<AppHandle> {
   const drawer = new InspectDrawer(engine, hudRoot);
   const touch = new TouchControls(engine, hudRoot);
 
-  const disposeAll = () => {
+  let uiAndEngineDisposed = false;
+  let allDisposed = false;
+
+  const disposeUiAndEngine = () => {
+    if (uiAndEngineDisposed) {
+      return;
+    }
+    uiAndEngineDisposed = true;
     touch.dispose();
     drawer.dispose();
     hud.dispose();
     engine.dispose();
+  };
+
+  const disposeAll = () => {
+    if (allDisposed) {
+      return;
+    }
+    allDisposed = true;
+    window.removeEventListener('beforeunload', disposeAll);
+    disposeUiAndEngine();
     preloader.dispose();
   };
 
   window.addEventListener('beforeunload', disposeAll, { once: true });
 
-  try {
-    preloader.setStatus('COMPILING SHADERS // SECTOR-00');
-    await engine.init();
-    preloader.setStatus('NEON NEXUS READY // JACKING IN');
-    await preloader.dismiss();
-  } catch (err) {
-    preloader.setStatus('WEBGL2 LINK FAILED // RELOAD');
-    throw err;
-  }
+  void (async () => {
+    try {
+      preloader.setStatus('COMPILING SHADERS // SECTOR-00');
+      await engine.init();
+      if (allDisposed) {
+        return;
+      }
+      preloader.setStatus('NEON NEXUS READY // JACKING IN');
+      await preloader.dismiss();
+    } catch (err) {
+      disposeUiAndEngine();
+      preloader.setStatus('WEBGL2 LINK FAILED // RELOAD');
+      console.error('[cyber-portfolio] failed to initialize:', err);
+    }
+  })();
 
   return {
-    dispose: () => {
-      window.removeEventListener('beforeunload', disposeAll);
-      disposeAll();
-    },
+    dispose: disposeAll,
   };
 }
 
-let activeApp: AppHandle | null = null;
-
-void bootstrap()
-  .then((handle) => {
-    activeApp = handle;
-  })
-  .catch((err) => {
-    console.error('[cyber-portfolio] failed to initialize:', err);
-  });
+let activeApp: AppHandle | null = bootstrap();
 
 const hot = (
   import.meta as ImportMeta & {

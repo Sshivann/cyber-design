@@ -435,7 +435,7 @@ export class WorldEngine {
     this.scene.add(this.mascot.group);
     this.scene.add(this.reticle.group);
 
-    this.enterRoom(this.roomId);
+    this.enterRoom(this.roomId, false);
     this.syncViewportSize();
     this.mascot.update(0, 0, this.player.state);
     this.currentRoom?.update(0, 0, this.player.state, this.quality);
@@ -477,6 +477,9 @@ export class WorldEngine {
       return;
     }
     this.showControlsHelp = !this.showControlsHelp;
+    if (this.showControlsHelp) {
+      this.releaseAllMovementKeys();
+    }
     this.audio.playClick();
     this.emitSnapshot();
   }
@@ -485,7 +488,11 @@ export class WorldEngine {
     if (this.disposed) {
       return;
     }
-    if (Math.hypot(nx, nz) > 0.05) {
+    const mag = Math.hypot(nx, nz);
+    if ((this.showControlsHelp || this.inspecting) && mag > 0) {
+      return;
+    }
+    if (mag > 0.05) {
       this.pendingAction = null;
     }
     this.player.setTouchMove(nx, nz);
@@ -495,6 +502,7 @@ export class WorldEngine {
     if (
       this.disposed ||
       this.inspecting ||
+      this.showControlsHelp ||
       this.transition.isTransitioning()
     ) {
       return;
@@ -506,6 +514,7 @@ export class WorldEngine {
     if (
       this.disposed ||
       this.inspecting ||
+      this.showControlsHelp ||
       this.transition.isTransitioning()
     ) {
       return;
@@ -656,7 +665,7 @@ export class WorldEngine {
     this.debugApiRef = null;
   }
 
-  private enterRoom(roomId: RoomId): void {
+  private enterRoom(roomId: RoomId, emit = true): void {
     this.inspecting = false;
     this.cameraRig.clearInspectPose();
     this.pendingAction = null;
@@ -689,7 +698,9 @@ export class WorldEngine {
 
     this.nearPortal = null;
     this.nearInspect = false;
-    this.emitSnapshot();
+    if (emit) {
+      this.emitSnapshot();
+    }
   }
 
   private collectRaycastTargets(roomId: RoomId): void {
@@ -929,8 +940,16 @@ export class WorldEngine {
     const onPointerDown = (rawEvent: Event) => {
       const event = rawEvent as PointerEvent;
       void this.audio.unlock();
+      if (this.showControlsHelp) {
+        return;
+      }
       if (event.button !== 0 && event.button !== 2) {
         return;
+      }
+      try {
+        domEl.setPointerCapture?.(event.pointerId);
+      } catch {
+        // Synthetic events or non-capturable pointers continue via window listeners.
       }
       this.activePointer = {
         id: event.pointerId,
@@ -944,9 +963,23 @@ export class WorldEngine {
       };
     };
 
+    const releaseActivePointerCapture = (pointerId: number) => {
+      try {
+        if (domEl.hasPointerCapture?.(pointerId)) {
+          domEl.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore release errors for synthetic pointer ids.
+      }
+    };
+
     const onPointerMove = (rawEvent: Event) => {
       const event = rawEvent as PointerEvent;
-      if (!this.activePointer || event.pointerId !== this.activePointer.id) {
+      if (
+        this.showControlsHelp ||
+        !this.activePointer ||
+        event.pointerId !== this.activePointer.id
+      ) {
         return;
       }
       const dx = event.clientX - this.activePointer.lastX;
@@ -976,12 +1009,14 @@ export class WorldEngine {
       }
       const ptr = this.activePointer;
       this.activePointer = null;
+      releaseActivePointerCapture(ptr.id);
 
       if (
         !ptr.dragging &&
         ptr.movedDist < DRAG_THRESHOLD_PX &&
         ptr.button === 0 &&
         !this.inspecting &&
+        !this.showControlsHelp &&
         !this.transition.isTransitioning()
       ) {
         this.handleCanvasClick(event.clientX, event.clientY);
@@ -991,13 +1026,19 @@ export class WorldEngine {
     const onPointerCancel = (rawEvent: Event) => {
       const event = rawEvent as PointerEvent;
       if (this.activePointer && event.pointerId === this.activePointer.id) {
+        const ptrId = this.activePointer.id;
         this.activePointer = null;
+        releaseActivePointerCapture(ptrId);
       }
+    };
+
+    const onContextMenu = (rawEvent: Event) => {
+      rawEvent.preventDefault();
     };
 
     const onWheel = (rawEvent: Event) => {
       const event = rawEvent as WheelEvent;
-      if (this.inspecting) {
+      if (this.inspecting || this.showControlsHelp) {
         return;
       }
       event.preventDefault();
@@ -1007,10 +1048,10 @@ export class WorldEngine {
     const onKeyDown = (rawEvent: Event) => {
       const event = rawEvent as KeyboardEvent;
       if (event.code === 'Escape') {
-        if (this.inspecting) {
-          this.closeInspect();
-        } else if (this.showControlsHelp) {
+        if (this.showControlsHelp) {
           this.toggleControlsHelp();
+        } else if (this.inspecting) {
+          this.closeInspect();
         }
         return;
       }
@@ -1019,18 +1060,14 @@ export class WorldEngine {
         return;
       }
 
-      if (
-        event.code === 'KeyM' &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey &&
-        !event.repeat
-      ) {
+      const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
+
+      if (event.code === 'KeyM' && !hasModifier && !event.repeat) {
         this.toggleSfx();
         return;
       }
 
-      if (this.inspecting) {
+      if (this.inspecting || this.showControlsHelp || hasModifier) {
         return;
       }
 
@@ -1072,31 +1109,46 @@ export class WorldEngine {
       this.player.setKeyState(keyToken, false);
     };
 
-    const releaseAllMovementKeys = () => {
-      this.activePointer = null;
-      for (const code of MOVEMENT_KEYS_TO_RELEASE) {
-        this.player.setKeyState(code, false);
-      }
-      this.player.setTouchMove(0, 0);
+    const onBlur = () => {
+      this.releaseAllMovementKeys();
     };
 
     const onVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.hidden) {
-        releaseAllMovementKeys();
+        this.releaseAllMovementKeys();
       }
     };
 
     addListener(domEl, 'pointerdown', onPointerDown);
+    addListener(domEl, 'contextmenu', onContextMenu);
     addListener(window, 'pointermove', onPointerMove);
     addListener(window, 'pointerup', onPointerUp);
     addListener(window, 'pointercancel', onPointerCancel);
     addListener(domEl, 'wheel', onWheel, { passive: false });
     addListener(window, 'keydown', onKeyDown);
     addListener(window, 'keyup', onKeyUp);
-    addListener(window, 'blur', releaseAllMovementKeys);
+    addListener(window, 'blur', onBlur);
     if (typeof document !== 'undefined') {
       addListener(document, 'visibilitychange', onVisibilityChange);
     }
+  }
+
+  private releaseAllMovementKeys(): void {
+    if (this.activePointer && this.pipeline) {
+      const ptrId = this.activePointer.id;
+      try {
+        if (this.pipeline.domElement.hasPointerCapture?.(ptrId)) {
+          this.pipeline.domElement.releasePointerCapture(ptrId);
+        }
+      } catch {
+        // Ignore release errors for synthetic pointer ids.
+      }
+    }
+    this.activePointer = null;
+    for (const code of MOVEMENT_KEYS_TO_RELEASE) {
+      this.player.setKeyState(code, false);
+    }
+    this.player.setTouchMove(0, 0);
   }
 
   private handleCanvasClick(clientX: number, clientY: number): void {
@@ -1180,6 +1232,9 @@ export class WorldEngine {
           this.audio.playClick();
           return;
         }
+
+        // Solid non-walkable foreground prop: consume click instead of falling through to floor behind it.
+        return;
       }
     }
 

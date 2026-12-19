@@ -46,9 +46,9 @@ export class NetrunnerSignalRoom extends BaseCyberRoom {
   constructor() {
     super();
 
-    // 5 curved CRT monitor desk mounts centered on (0, 0.2) arc
-    const arcAnglesDeg = [-46, -23, 0, 23, 46];
-    const arcRadius = 5.4;
+    // 5 curved CRT monitor desk mounts centered on (0, 0.2) arc with clear bezel & rear-casing gaps
+    const arcAnglesDeg = [-52, -26, 0, 26, 52];
+    const arcRadius = 6.8;
     for (const deg of arcAnglesDeg) {
       const angle = (deg * Math.PI) / 180;
       const mx = Math.sin(angle) * arcRadius;
@@ -69,11 +69,11 @@ export class NetrunnerSignalRoom extends BaseCyberRoom {
       label: 'OPEN UPLINK TERMINAL',
     };
     this.inspectCamera = {
-      pos: [0, 3.4, 5.2],
-      target: [0, 2.4, -3.6],
+      pos: [0, 3.6, 7.6],
+      target: [0, 2.5, -4.6],
     } satisfies InspectCameraPose;
 
-    this.registerReturnPortal(12.2);
+    this.registerReturnPortal(11.0, 0.94, -5.8, Math.atan2(5.8, -11.0));
   }
 
   public setParam(_key: string, _value: RoomParamValue): void {
@@ -123,9 +123,9 @@ export class NetrunnerSignalRoom extends BaseCyberRoom {
         const x = (t - 0.5) * 1.65;
         const carrier = Math.sin(t * mon.freq * Math.PI * 2 - elapsed * 5.2 + mon.phase);
         const mod = Math.cos(t * 9.0 + elapsed * 2.8 + m) * 0.45;
-        const y = (carrier * 0.22 + mod * 0.14) * Math.sin(t * Math.PI);
+        const y = (carrier * 0.15 + mod * 0.09) * Math.sin(t * Math.PI);
         arr[i * 3] = x;
-        arr[i * 3 + 1] = y + 0.1;
+        arr[i * 3 + 1] = y;
         arr[i * 3 + 2] = 0.03;
       }
       mon.waveAttr.needsUpdate = true;
@@ -139,16 +139,16 @@ export class NetrunnerSignalRoom extends BaseCyberRoom {
               Math.sin(elapsed * (3.6 + b * 0.4) + mon.phase + b * 0.7),
             );
         bar.scale.y = amp;
-        bar.position.y = -0.38 + amp * 0.14;
+        bar.position.y = amp * 0.1;
       }
     }
 
-    // Orbit neon capability badges cleanly above the CRT array
+    // Orbit neon capability badges cleanly above the CRT array and in front of the rear gantry
     for (let i = 0; i < this.badges.length; i += 1) {
       const badge = this.badges[i];
       const orbitAngle = badge.angleOffset + elapsed * 0.28;
-      const rx = Math.cos(orbitAngle) * 5.3;
-      const rz = -1.6 + Math.sin(orbitAngle) * 3.1;
+      const rx = Math.cos(orbitAngle) * 5.0;
+      const rz = -0.8 + Math.sin(orbitAngle) * 1.9;
       const bob = Math.sin(elapsed * 1.8 + i * 1.1) * 0.18;
 
       badge.group.position.set(rx, badge.baseY + bob, rz);
@@ -209,7 +209,7 @@ export class NetrunnerSignalRoom extends BaseCyberRoom {
 
     const gantryAnchors: [number, number, number][] = [];
     const waveSamples = 28;
-    const eqGeo = new THREE.BoxGeometry(0.11, 0.28, 0.04);
+    const eqGeo = new THREE.BoxGeometry(0.11, 0.2, 0.04);
 
     for (let i = 0; i < this.monitorCoords.length; i += 1) {
       const coord = this.monitorCoords[i];
@@ -266,19 +266,19 @@ export class NetrunnerSignalRoom extends BaseCyberRoom {
           color: i % 2 === 0 ? '#ffaa70' : '#ff5588',
         }),
       );
-      waveLine.position.set(0, 2.28, 0.41);
+      waveLine.position.set(0, 2.2, 0.41);
       group.add(waveLine);
 
-      // Animated EQ spectrum bars along lower CRT screen
+      // Animated EQ spectrum bars strictly inside lower CRT margin below oscilloscope frame
       const eqBars: THREE.Mesh[] = [];
       const eqHolder = new THREE.Group();
-      eqHolder.position.set(0, 2.22, 0.41);
+      eqHolder.position.set(0, 1.66, 0.41);
       for (let b = 0; b < 8; b += 1) {
         const bar = new THREE.Mesh(
           eqGeo,
           i % 2 === 0 ? amberNeon : crimsonNeon,
         );
-        bar.position.set((b - 3.5) * 0.2, -0.38, 0);
+        bar.position.set((b - 3.5) * 0.2, 0.1, 0);
         eqHolder.add(bar);
         eqBars.push(bar);
       }
@@ -293,7 +293,11 @@ export class NetrunnerSignalRoom extends BaseCyberRoom {
         freq: 2.0 + (i % 3) * 0.9,
       });
 
-      gantryAnchors.push([coord.x, 4.8, coord.z]);
+      gantryAnchors.push([
+        coord.x - Math.sin(coord.yaw) * 0.65,
+        4.6,
+        coord.z - Math.cos(coord.yaw) * 0.65,
+      ]);
     }
 
     const gantry = createGantryAndCables(gantryAnchors, '#ff7b54');
@@ -341,7 +345,7 @@ export class NetrunnerSignalRoom extends BaseCyberRoom {
       this.badges.push({
         group,
         angleOffset: (i / CAPABILITY_BADGES.length) * Math.PI * 2,
-        baseY: 4.5 + (i % 2) * 0.55,
+        baseY: 5.95 + (i % 2) * 0.25,
       });
     }
   }
@@ -377,7 +381,7 @@ export class NetrunnerSignalRoom extends BaseCyberRoom {
 
       ctx.strokeStyle = 'rgba(255, 123, 84, 0.25)';
       ctx.lineWidth = 2;
-      ctx.strokeRect(24, 126, w - 48, 152);
+      ctx.strokeRect(24, 124, w - 48, 164);
     });
   }
 

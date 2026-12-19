@@ -5,6 +5,7 @@ import {
   createCanvasTexture,
   createGantryAndCables,
   createHazardTrim,
+  createSeededRandom,
 } from '../engine/environment';
 import type { PlayerState } from '../engine/playerController';
 import { BaseCyberRoom, clampNumber } from './baseRoom';
@@ -15,16 +16,6 @@ type SwarmMode = 'ORBITAL' | 'NET BURST';
 const ARENA_RADIUS = 16.0;
 const ECO_PARTICLES = 3000;
 const HIGH_PARTICLES = 6000;
-
-function seededRand(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 export class NeuralVortexRoom extends BaseCyberRoom {
   public readonly id: RoomId = 'vortex';
@@ -52,6 +43,8 @@ export class NeuralVortexRoom extends BaseCyberRoom {
   private coreCrystal: THREE.Mesh | null = null;
   private netLight: THREE.PointLight | null = null;
   private lastObservedPulseAge = 99;
+  private lastObservedPulseX = Number.NaN;
+  private lastObservedPulseZ = Number.NaN;
   private shockwaveFlash = 0;
 
   constructor() {
@@ -86,7 +79,7 @@ export class NeuralVortexRoom extends BaseCyberRoom {
       target: [0, 3.1, 0],
     } satisfies InspectCameraPose;
 
-    this.registerReturnPortal(13.0);
+    this.registerReturnPortal(13.0, 0.94, -5.2, Math.atan2(5.2, -13.0));
   }
 
   public setParam(key: string, value: RoomParamValue): void {
@@ -111,6 +104,8 @@ export class NeuralVortexRoom extends BaseCyberRoom {
   protected onBuild(scene: THREE.Scene, quality: QualityMode): void {
     const meta = PORTFOLIO_CONFIG.rooms.vortex;
     this.lastObservedPulseAge = 99;
+    this.lastObservedPulseX = Number.NaN;
+    this.lastObservedPulseZ = Number.NaN;
     this.shockwaveFlash = 0;
 
     this.setupAtmosphereAndFloor(scene, quality, {
@@ -156,10 +151,16 @@ export class NeuralVortexRoom extends BaseCyberRoom {
     );
     this.particlePoints.geometry.setDrawRange(0, activeCount);
 
-    // Detect fresh player pulse (step, jump, double-jump, or landing)
+    // Detect fresh player pulse (step, jump, double-jump, or landing), including rapid equal-age pulses
+    const pulseMoved =
+      player.lastPulseX !== this.lastObservedPulseX ||
+      player.lastPulseZ !== this.lastObservedPulseZ;
     const newPulseTriggered =
-      player.lastPulseAge < this.lastObservedPulseAge && player.lastPulseAge < 0.2;
+      player.lastPulseAge < 0.2 &&
+      (player.lastPulseAge < this.lastObservedPulseAge || pulseMoved);
     this.lastObservedPulseAge = player.lastPulseAge;
+    this.lastObservedPulseX = player.lastPulseX;
+    this.lastObservedPulseZ = player.lastPulseZ;
 
     if (newPulseTriggered) {
       this.shockwaveFlash = 1.0;
@@ -284,6 +285,9 @@ export class NeuralVortexRoom extends BaseCyberRoom {
     this.impulseZ = new Float32Array(0);
     this.coreCrystal = null;
     this.netLight = null;
+    this.lastObservedPulseAge = 99;
+    this.lastObservedPulseX = Number.NaN;
+    this.lastObservedPulseZ = Number.NaN;
   }
 
   private buildServerChamber(): void {
@@ -326,7 +330,7 @@ export class NeuralVortexRoom extends BaseCyberRoom {
     const ledTex = createCanvasTexture(128, 512, (ctx, w, h) => {
       ctx.fillStyle = '#070812';
       ctx.fillRect(0, 0, w, h);
-      const rand = seededRand(8831);
+      const rand = createSeededRandom(8831);
       for (let y = 12; y < h - 12; y += 14) {
         const active = rand() > 0.3;
         if (!active) continue;
@@ -391,7 +395,7 @@ export class NeuralVortexRoom extends BaseCyberRoom {
     this.impulseY = new Float32Array(count);
     this.impulseZ = new Float32Array(count);
 
-    const rand = seededRand(42099);
+    const rand = createSeededRandom(42099);
 
     for (let i = 0; i < count; i += 1) {
       const r = 1.6 + Math.pow(rand(), 0.72) * 8.2;

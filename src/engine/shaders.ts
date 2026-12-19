@@ -60,10 +60,8 @@ export function createNeonGridFloorMaterial(
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldPos;
-      varying vec2 vUv;
 
       void main() {
-        vUv = uv;
         vec4 worldPos = modelMatrix * vec4(position, 1.0);
         vWorldPos = worldPos.xyz;
         gl_Position = projectionMatrix * viewMatrix * worldPos;
@@ -77,7 +75,6 @@ export function createNeonGridFloorMaterial(
       uniform vec3 uSecondary;
 
       varying vec3 vWorldPos;
-      varying vec2 vUv;
 
       ${NOISE_GLSL}
 
@@ -123,7 +120,9 @@ export function createNeonGridFloorMaterial(
         vec3 baseDeck = mix(vec3(0.016, 0.021, 0.042), vec3(0.008, 0.012, 0.026), wetness);
 
         // Specular horizon sheen along camera view ray
-        vec3 viewDir = normalize(cameraPosition - vWorldPos);
+        vec3 toCam = cameraPosition - vWorldPos;
+        float toCamLen = length(toCam);
+        vec3 viewDir = toCamLen > 0.0001 ? toCam / toCamLen : vec3(0.0, 1.0, 0.0);
         vec3 rippleNormal = normalize(vec3(
           (valueNoise2D(xz * 1.9 + uTime * 0.25) - 0.5) * 0.14 * wetness,
           1.0,
@@ -317,7 +316,9 @@ export function createAkiraCoreShaderMaterial(
 
       void main() {
         vec3 N = normalize(vWorldNormal);
-        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 toCam = cameraPosition - vWorldPos;
+        float toCamLen = length(toCam);
+        vec3 V = toCamLen > 0.0001 ? toCam / toCamLen : vec3(0.0, 1.0, 0.0);
         float fresnel = pow(max(1.0 - clamp(dot(N, V), 0.0, 1.0), 0.0001), 2.1);
 
         // Iridescent phase modulation across surface normal & uPaletteMix

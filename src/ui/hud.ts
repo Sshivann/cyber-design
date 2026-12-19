@@ -46,6 +46,7 @@ export class HudController {
   private readonly legendEl: HTMLDivElement;
 
   private modalBackdropEl: HTMLDivElement | null = null;
+  private modalKeydownCleanup: (() => void) | null = null;
   private snapshot: WorldSnapshot;
   private legendDimTimer: ReturnType<typeof setTimeout> | null = null;
   private legendDimmed = false;
@@ -293,14 +294,56 @@ export class HudController {
     backdrop.appendChild(modal);
     this.shellEl.appendChild(backdrop);
     this.modalBackdropEl = backdrop;
+
+    const getFocusable = () =>
+      Array.from(
+        modal.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+
+    const onModalKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') {
+        return;
+      }
+      const focusable = getFocusable();
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !modal.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !modal.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    backdrop.addEventListener('keydown', onModalKeyDown);
+    this.modalKeydownCleanup = () => {
+      backdrop.removeEventListener('keydown', onModalKeyDown);
+    };
+
+    closeBtn.focus();
   }
 
   private unmountControlsModal(): void {
     if (!this.modalBackdropEl) {
       return;
     }
+    this.modalKeydownCleanup?.();
+    this.modalKeydownCleanup = null;
     this.modalBackdropEl.remove();
     this.modalBackdropEl = null;
+    if (!this.disposed && this.helpBtn.isConnected) {
+      this.helpBtn.focus();
+    }
   }
 
   private setupLegendAutoDim(): void {

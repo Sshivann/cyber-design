@@ -231,20 +231,41 @@ describe('Cyber UI Layer', () => {
     expect(qualityBtn.textContent).toContain('ECO');
     expect(engine.getSnapshot().quality).toBe('eco');
 
-    // Controls modal opens and closes cleanly
+    // Verify legend is initially bright before dispatching keyboard interaction
+    const legend = hudRoot.querySelector('[data-role="controls-legend"]')!;
+    expect(legend.classList.contains('is-dimmed')).toBe(false);
+
+    // Controls modal opens, focuses closeBtn, traps Tab/Shift+Tab, and restores focus to helpBtn on close
     expect(hudRoot.querySelector('[data-role="controls-modal"]')).toBeNull();
+    helpBtn.focus();
     helpBtn.click();
-    const modal = hudRoot.querySelector('[data-role="controls-modal"]');
+    const modal = hudRoot.querySelector('[data-role="controls-modal"]')!;
     expect(modal).not.toBeNull();
-    expect(modal!.textContent).toContain('[WASD / ARROWS] MOVE');
-    expect(modal!.textContent).toContain('[SPACE] JUMP / DOUBLE BOOST');
-    expect(modal!.textContent).toContain('[E / CLICK] PORTAL & INSPECT');
+    expect(modal.textContent).toContain('[WASD / ARROWS] MOVE');
+    expect(modal.textContent).toContain('[SPACE] JUMP / DOUBLE BOOST');
+    expect(modal.textContent).toContain('[E / CLICK] PORTAL & INSPECT');
 
     const closeHelpBtn = hudRoot.querySelector<HTMLButtonElement>(
       '[data-action="close-help"]',
     )!;
+    expect(document.activeElement).toBe(closeHelpBtn);
+    const tabEvt = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    modal.dispatchEvent(tabEvt);
+    expect(tabEvt.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(closeHelpBtn);
+    const shiftTabEvt = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    modal.dispatchEvent(shiftTabEvt);
+    expect(shiftTabEvt.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(closeHelpBtn);
+
     closeHelpBtn.click();
     expect(hudRoot.querySelector('[data-role="controls-modal"]')).toBeNull();
+    expect(document.activeElement).toBe(helpBtn);
 
     // Quick-jump chip switches room cleanly after warp midpoint
     const akiraChip = hudRoot.querySelector<HTMLButtonElement>(
@@ -260,9 +281,7 @@ describe('Cyber UI Layer', () => {
       PORTFOLIO_CONFIG.rooms.akira.accent,
     );
 
-    // Keycap legend auto-dims after idle delay
-    const legend = hudRoot.querySelector('[data-role="controls-legend"]')!;
-    expect(legend.classList.contains('is-dimmed')).toBe(false);
+    // Keycap legend dims on activity / after idle delay
     vi.advanceTimersByTime(4600);
     expect(legend.classList.contains('is-dimmed')).toBe(true);
 
@@ -322,15 +341,33 @@ describe('Cyber UI Layer', () => {
     await engine.init();
 
     const drawer = new InspectDrawer(engine, hudRoot);
-    const drawerEl = hudRoot.querySelector('[data-role="inspect-drawer"]')!;
+    const drawerEl = hudRoot.querySelector<HTMLElement>('[data-role="inspect-drawer"]')!;
     expect(drawerEl.classList.contains('is-open')).toBe(false);
     expect(drawerEl.getAttribute('aria-hidden')).toBe('true');
+    expect(drawerEl.inert).toBe(true);
+    expect(drawerEl.hasAttribute('inert')).toBe(true);
+
+    const triggerBtn = document.createElement('button');
+    document.body.appendChild(triggerBtn);
+    triggerBtn.focus();
 
     engine.openInspect();
     expect(drawerEl.classList.contains('is-open')).toBe(true);
     expect(drawerEl.getAttribute('aria-hidden')).toBe('false');
+    expect(drawerEl.inert).toBe(false);
+    expect(drawerEl.hasAttribute('inert')).toBe(false);
     expect(drawerEl.textContent).toContain(PORTFOLIO_CONFIG.rooms.katana.title);
     expect(drawerEl.textContent).toContain(PORTFOLIO_CONFIG.rooms.katana.thesis);
+    const initialCloseBtn = drawerEl.querySelector<HTMLButtonElement>(
+      '[data-action="close-inspect"]',
+    )!;
+    expect(document.activeElement).toBe(initialCloseBtn);
+
+    // Toggle controls use valid <label htmlFor="ctrl-..."> instead of nesting <div> inside <label>
+    const nestedDivInLabel = drawerEl.querySelector('label > div.control-row__head');
+    expect(nestedDivInLabel).toBeNull();
+    const wireframeLabel = drawerEl.querySelector<HTMLLabelElement>('label[for="ctrl-wireframe"]');
+    expect(wireframeLabel).not.toBeNull();
 
     // Range slider calls engine.setRoomParam
     const speedSlider = drawerEl.querySelector<HTMLInputElement>(
@@ -356,6 +393,8 @@ describe('Cyber UI Layer', () => {
     closeBtn.click();
     expect(engine.getSnapshot().inspecting).toBe(false);
     expect(drawerEl.classList.contains('is-open')).toBe(false);
+    expect(drawerEl.inert).toBe(true);
+    expect(document.activeElement).toBe(triggerBtn);
 
     // Re-open and test Next Sector quick-jump (katana -> vortex)
     engine.openInspect();
@@ -526,9 +565,21 @@ describe('Cyber UI Layer', () => {
       '[data-action="touch-use"]',
     )!;
 
-    jumpBtn.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 8 }));
-    jumpBtn.click();
+    // Right-click on touch action button is ignored
+    jumpBtn.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 12, button: 2 }));
+    expect(stub.triggerJump).toHaveBeenCalledTimes(0);
+
+    // Primary pointerdown + mouse click (detail: 1) fires once
+    jumpBtn.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 8, button: 0 }));
+    jumpBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
     expect(stub.triggerJump).toHaveBeenCalledTimes(1);
+
+    // Drag-off (pointerleave + window pointerup) clears handled flag, and keyboard click (detail: 0) still fires
+    jumpBtn.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 9, button: 0 }));
+    jumpBtn.dispatchEvent(makePointerEvent('pointerleave', { pointerId: 9 }));
+    window.dispatchEvent(makePointerEvent('pointerup', { pointerId: 9, button: 0 }));
+    jumpBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+    expect(stub.triggerJump).toHaveBeenCalledTimes(3);
 
     useBtn.click();
     expect(stub.triggerInteract).toHaveBeenCalledTimes(1);

@@ -90,10 +90,10 @@ export class KatanaTypeRoom extends BaseCyberRoom {
     };
     this.inspectCamera = {
       pos: [0, 4.6, 6.8],
-      target: [0, 4.2, -9.5],
+      target: [0, 5.0, -9.5],
     } satisfies InspectCameraPose;
 
-    this.registerReturnPortal(14.5);
+    this.registerReturnPortal(13.4, 0.94, -5.8, Math.atan2(5.8, -6.4));
   }
 
   public setParam(key: string, value: RoomParamValue): void {
@@ -337,8 +337,8 @@ export class KatanaTypeRoom extends BaseCyberRoom {
     // Two curved overhead holographic ticker ribbons spanning the canyon
     // Positioned & sized so arc apexes and cages clear heroBanner/heroWall and flanking monoliths.
     const ribbonSpecs = [
-      { z: -5.2, y: 7.6, radius: 6.0, colorA: '#00f0ff', colorB: '#ff2a55', scale: 1.1 },
-      { z: 0.6, y: 8.4, radius: 6.1, colorA: '#fcee0a', colorB: '#00f0ff', scale: -1.35 },
+      { z: -5.2, y: 9.8, radius: 6.0, colorA: '#00f0ff', colorB: '#ff2a55', scale: 1.1 },
+      { z: 0.6, y: 10.6, radius: 6.1, colorA: '#fcee0a', colorB: '#00f0ff', scale: -1.35 },
     ];
 
     for (let i = 0; i < ribbonSpecs.length; i += 1) {

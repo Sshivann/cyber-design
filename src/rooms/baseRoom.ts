@@ -96,6 +96,9 @@ export abstract class BaseCyberRoom implements CyberRoom {
   private pedestalHandle: InspectPedestalHandle | null = null;
   private skylineHandle: SkylineHandle | null = null;
   private rainHandle: CyberRainHandle | null = null;
+  private rainCountHigh = 0;
+  private rainCountEco = 0;
+  private returnGateRotationY = Math.PI;
 
   public build(scene: THREE.Scene, quality: QualityMode): void {
     if (this.built) {
@@ -166,7 +169,11 @@ export abstract class BaseCyberRoom implements CyberRoom {
     }
 
     this.skylineHandle?.update(elapsed);
-    this.rainHandle?.update(safeDt);
+    if (this.rainHandle) {
+      const targetRain = quality === 'eco' ? this.rainCountEco : this.rainCountHigh;
+      this.rainHandle.setActiveCount(targetRain);
+      this.rainHandle.update(safeDt);
+    }
 
     this.onUpdate(safeDt, elapsed, player, quality);
   }
@@ -200,6 +207,8 @@ export abstract class BaseCyberRoom implements CyberRoom {
     this.pedestalHandle = null;
     this.skylineHandle = null;
     this.rainHandle = null;
+    this.rainCountHigh = 0;
+    this.rainCountEco = 0;
   }
 
   protected abstract onBuild(scene: THREE.Scene, quality: QualityMode): void;
@@ -270,10 +279,12 @@ export abstract class BaseCyberRoom implements CyberRoom {
       this.root.add(this.skylineHandle.group);
     }
 
-    const rainCount =
-      quality === 'eco' ? (cfg.rainCountEco ?? 150) : (cfg.rainCountHigh ?? 360);
-    if (rainCount > 0) {
-      this.rainHandle = createCyberRain(rainCount, cfg.rainRadius ?? 24);
+    this.rainCountHigh = cfg.rainCountHigh ?? 360;
+    this.rainCountEco = cfg.rainCountEco ?? 150;
+    const maxRain = Math.max(this.rainCountHigh, this.rainCountEco);
+    if (maxRain > 0) {
+      const initialRain = quality === 'eco' ? this.rainCountEco : this.rainCountHigh;
+      this.rainHandle = createCyberRain(maxRain, cfg.rainRadius ?? 24, initialRain);
       this.root.add(this.rainHandle.group);
     }
   }
@@ -339,17 +350,23 @@ export abstract class BaseCyberRoom implements CyberRoom {
     return handle;
   }
 
-  protected registerReturnPortal(z: number, scale = 0.94): void {
+  protected registerReturnPortal(
+    z: number,
+    scale = 0.94,
+    x = 0,
+    rotationY = Math.PI,
+  ): void {
+    this.returnGateRotationY = rotationY;
     this.portals.push({
       id: 'nexus',
       kind: 'nexus',
-      x: 0,
+      x,
       z,
       radius: 2.0,
       label: 'RETURN // SECTOR 00 NEXUS',
     });
     this.colliders.push(
-      ...BaseCyberRoom.createGatePillarColliders(0, z, Math.PI, scale),
+      ...BaseCyberRoom.createGatePillarColliders(x, z, rotationY, scale),
     );
   }
 
@@ -367,7 +384,7 @@ export abstract class BaseCyberRoom implements CyberRoom {
       title: label,
       subtitle: 'RETURN TO HUB',
       accent: accentHex,
-      rotationY: Math.PI,
+      rotationY: this.returnGateRotationY,
       scale,
     });
   }

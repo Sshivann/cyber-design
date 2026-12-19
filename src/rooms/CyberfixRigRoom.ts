@@ -96,7 +96,7 @@ export class CyberfixRigRoom extends BaseCyberRoom {
       target: [0, 2.35, 0],
     } satisfies InspectCameraPose;
 
-    this.registerReturnPortal(12.6);
+    this.registerReturnPortal(11.4, 0.94, -6.0, Math.atan2(6.0, -11.4));
   }
 
   public setParam(key: string, value: RoomParamValue): void {
@@ -207,21 +207,26 @@ export class CyberfixRigRoom extends BaseCyberRoom {
       if (dt > 0) {
         const stiffness = 24.0;
         const damping = 6.2;
-        const ax = -stiffness * (crate.x - crate.homeX) - damping * crate.vx;
-        const az = -stiffness * (crate.z - crate.homeZ) - damping * crate.vz;
-        crate.vx += ax * dt;
-        crate.vz += az * dt;
-        crate.x += crate.vx * dt;
-        crate.z += crate.vz * dt;
-
-        // Keep crates cleanly inside arena floor
-        const r = Math.hypot(crate.x, crate.z);
         const maxR = ARENA_RADIUS - 0.9;
-        if (r > maxR) {
-          crate.x = (crate.x / r) * maxR;
-          crate.z = (crate.z / r) * maxR;
-          crate.vx *= -0.45;
-          crate.vz *= -0.45;
+        let remaining = dt;
+        while (remaining > 0) {
+          const step = Math.min(remaining, 0.05);
+          const ax = -stiffness * (crate.x - crate.homeX) - damping * crate.vx;
+          const az = -stiffness * (crate.z - crate.homeZ) - damping * crate.vz;
+          crate.vx += ax * step;
+          crate.vz += az * step;
+          crate.x += crate.vx * step;
+          crate.z += crate.vz * step;
+
+          // Keep crates cleanly inside arena floor
+          const r = Math.hypot(crate.x, crate.z);
+          if (r > maxR) {
+            crate.x = (crate.x / r) * maxR;
+            crate.z = (crate.z / r) * maxR;
+            crate.vx *= -0.45;
+            crate.vz *= -0.45;
+          }
+          remaining -= step;
         }
       }
 

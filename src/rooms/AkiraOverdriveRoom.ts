@@ -78,7 +78,7 @@ export class AkiraOverdriveRoom extends BaseCyberRoom {
       { x: 6.8, z: -1.2, radius: 1.35, boost: 15.0 },
     );
 
-    this.registerReturnPortal(12.2);
+    this.registerReturnPortal(11.2, 0.94, -6.2, Math.atan2(6.2, -11.2));
   }
 
   public setParam(key: string, value: RoomParamValue): void {
@@ -93,7 +93,7 @@ export class AkiraOverdriveRoom extends BaseCyberRoom {
       return;
     }
     if (key === 'palette' && typeof value === 'string') {
-      if (value in AKIRA_PALETTES) {
+      if (Object.prototype.hasOwnProperty.call(AKIRA_PALETTES, value)) {
         this.palette = value as AkiraPaletteKey;
         this.applyParams();
       }

@@ -7,7 +7,7 @@ import { BaseCyberRoom } from './baseRoom';
 import type { QualityMode, RoomParamValue } from './types';
 
 interface GatePlacement {
-  targetRoom: RoomId;
+  targetRoom: Exclude<RoomId, 'nexus'>;
   x: number;
   z: number;
   rotationY: number;
@@ -121,8 +121,18 @@ export class NexusHubRoom extends BaseCyberRoom {
     this.buildArenaPerimeterTrim('#00f0ff', 8);
     this.buildCentralReactor();
 
+    const orderedPlacements = [...this.gatePlacements].sort(
+      (a, b) => GATE_ANGLES[a.targetRoom] - GATE_ANGLES[b.targetRoom],
+    );
+    const mastGeo = new THREE.CylinderGeometry(0.065, 0.085, 5.95, 8);
+    const mastMat = new THREE.MeshStandardMaterial({
+      color: '#131724',
+      roughness: 0.45,
+      metalness: 0.72,
+    });
+
     const gantryAnchors: [number, number, number][] = [];
-    for (const placement of this.gatePlacements) {
+    for (const placement of orderedPlacements) {
       const portalMeta = meta.portals.find(
         (p) => p.targetRoom === placement.targetRoom,
       );
@@ -146,11 +156,13 @@ export class NexusHubRoom extends BaseCyberRoom {
         portalMeta.accent,
       );
 
-      gantryAnchors.push([
-        placement.x * 0.96,
-        4.45,
-        placement.z * 0.96,
-      ]);
+      const anchorX = placement.x * 1.045;
+      const anchorZ = placement.z * 1.045;
+      const mast = new THREE.Mesh(mastGeo, mastMat);
+      mast.position.set(anchorX, 2.975, anchorZ);
+      this.root.add(mast);
+
+      gantryAnchors.push([anchorX, 5.95, anchorZ]);
     }
 
     const gantry = createGantryAndCables(gantryAnchors, meta.secondary);

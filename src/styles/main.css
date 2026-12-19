@@ -263,6 +263,7 @@ body {
   background: var(--room-accent);
   border-color: var(--room-accent);
   box-shadow: 0 0 16px rgba(255, 42, 85, 0.45);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--room-accent) 45%, transparent);
 }
 
 .sector-chip.is-active .sector-chip__idx {
@@ -326,8 +327,10 @@ body {
 .hud-btn.is-active {
   border-color: var(--room-accent);
   background: rgba(255, 42, 85, 0.22);
+  background: color-mix(in srgb, var(--room-accent) 22%, transparent);
   color: #ffffff;
   box-shadow: 0 0 14px rgba(255, 42, 85, 0.32);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--room-accent) 32%, transparent);
 }
 
 .hud-btn--muted {
@@ -379,6 +382,9 @@ body {
   box-shadow:
     0 0 24px rgba(255, 42, 85, 0.3),
     inset 0 0 14px rgba(0, 240, 255, 0.12);
+  box-shadow:
+    0 0 24px color-mix(in srgb, var(--room-accent) 30%, transparent),
+    inset 0 0 14px rgba(0, 240, 255, 0.12);
   clip-path: polygon(
     12px 0,
     100% 0,
@@ -403,11 +409,17 @@ body {
     box-shadow:
       0 0 16px rgba(255, 42, 85, 0.28),
       inset 0 0 10px rgba(0, 240, 255, 0.1);
+    box-shadow:
+      0 0 16px color-mix(in srgb, var(--room-accent) 28%, transparent),
+      inset 0 0 10px rgba(0, 240, 255, 0.1);
   }
   50% {
     box-shadow:
       0 0 28px rgba(0, 240, 255, 0.35),
       inset 0 0 16px rgba(255, 42, 85, 0.2);
+    box-shadow:
+      0 0 28px rgba(0, 240, 255, 0.35),
+      inset 0 0 16px color-mix(in srgb, var(--room-accent) 20%, transparent);
   }
 }
 
@@ -580,16 +592,23 @@ body {
   );
   pointer-events: none;
   opacity: 0;
+  visibility: hidden;
   transform: translateX(calc(100% + 28px));
   transition:
     transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 0.22s ease;
+    opacity 0.22s ease,
+    visibility 0s linear 0.28s;
 }
 
 .glass-drawer.is-open {
   pointer-events: auto;
   opacity: 1;
+  visibility: visible;
   transform: translateX(0);
+  transition:
+    transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.22s ease,
+    visibility 0s linear 0s;
 }
 
 .glass-drawer::after {
@@ -820,6 +839,7 @@ body {
   padding: 12px;
   background: rgba(14, 18, 32, 0.78);
   border: 1px solid rgba(255, 42, 85, 0.42);
+  border: 1px solid color-mix(in srgb, var(--room-accent) 42%, transparent);
 }
 
 .signal-availability {
@@ -849,6 +869,7 @@ body {
 .copy-signal-btn {
   border-color: var(--room-accent);
   background: rgba(255, 42, 85, 0.18);
+  background: color-mix(in srgb, var(--room-accent) 18%, transparent);
 }
 
 .signal-socials {
@@ -916,6 +937,7 @@ body {
   width: 100%;
   border-color: var(--room-accent);
   background: rgba(255, 42, 85, 0.16);
+  background: color-mix(in srgb, var(--room-accent) 16%, transparent);
 }
 
 /* Neon copy toast */
@@ -1011,9 +1033,11 @@ body {
 
 .touch-stick.is-active .touch-stick__knob {
   transition: none;
-  border-color: var(--crimson);
+  border-color: var(--room-accent);
   background: rgba(255, 42, 85, 0.34);
+  background: color-mix(in srgb, var(--room-accent) 34%, transparent);
   box-shadow: 0 0 18px rgba(255, 42, 85, 0.55);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--room-accent) 55%, transparent);
 }
 
 .touch-actions {
@@ -1052,7 +1076,9 @@ body {
 .touch-btn--use.is-ready {
   border-color: var(--room-accent);
   background: rgba(255, 42, 85, 0.28);
+  background: color-mix(in srgb, var(--room-accent) 28%, transparent);
   box-shadow: 0 0 16px rgba(255, 42, 85, 0.45);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--room-accent) 45%, transparent);
 }
 
 @media (pointer: coarse), (max-width: 768px) {

@@ -159,7 +159,7 @@ describe('WorldEngine', () => {
     mock.getCamera().getWorldDirection(forward);
     expect(forward.z).toBeLessThan(-0.5);
 
-    expect(snapshots.length).toBeGreaterThanOrEqual(1);
+    expect(snapshots).toHaveLength(2); // initial subscribe + final init emit (no duplicate enterRoom emit)
     const initial = snapshots[snapshots.length - 1];
     expect(initial).toEqual({
       roomId: 'nexus',
@@ -397,9 +397,12 @@ describe('WorldEngine', () => {
       await vi.advanceTimersByTimeAsync(16);
     }
 
-    // Walk backward/south toward return gate at z = 12.2 (spawn is z = 7.5)
-    engine.setTouchMove(0, 1);
-    for (let i = 0; i < 80; i += 1) {
+    // Walk southwest toward relocated return gate at (-6.2, 11.2) from spawn (0, 7.5)
+    const rdx = -6.2 - 0;
+    const rdz = 11.2 - 7.5;
+    const rlen = Math.hypot(rdx, rdz);
+    engine.setTouchMove(rdx / rlen, rdz / rlen);
+    for (let i = 0; i < 120; i += 1) {
       await vi.advanceTimersByTimeAsync(16);
       if (engine.getSnapshot().roomId === 'nexus') {
         break;
@@ -527,11 +530,9 @@ describe('WorldEngine', () => {
       makePointerEvent('pointerup', { pointerId: 9, button: 0, clientX: rx, clientY: ry }),
     );
 
-    // Should NOT set waypoint to katana portal at z = -13.4
+    // Should NOT set waypoint behind the reactor (consumes click on non-walkable prop)
     const reactorClickWp = window.__CYBER_PORTFOLIO_DEBUG__!.getPlayerState().waypoint;
-    if (reactorClickWp) {
-      expect(reactorClickWp.z).toBeGreaterThan(-5);
-    }
+    expect(reactorClickWp).toBeNull();
 
     // Switch to akira and click the inspect pedestal beacon at (4.2, 1.72, 4.6) from spawn
     expect(engine.requestRoomChange('akira', true)).toBe(true);
@@ -562,6 +563,65 @@ describe('WorldEngine', () => {
     }
     expect(engine.getSnapshot().inspecting).toBe(true);
     expect(engine.getSnapshot().nearInspect).toBe(true);
+
+    engine.dispose();
+  });
+
+  it('gates gameplay inputs while Controls Help modal is open, prioritizes Esc for Help over Inspect, and ignores modifier combos', async () => {
+    const audio = createMockAudioEngine();
+    const mock = createMockPipelineFactory(mountEl);
+    const engine = new WorldEngine(mountEl, {
+      initialRoom: 'akira',
+      audio,
+      createPipeline: mock.createPipeline,
+    });
+
+    await engine.init();
+
+    // Modifier combos should not move, jump, or interact
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', ctrlKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', metaKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', altKey: true, bubbles: true }));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(window.__CYBER_PORTFOLIO_DEBUG__!.getPlayerState().z).toBeCloseTo(7.5, 4);
+    expect(window.__CYBER_PORTFOLIO_DEBUG__!.getPlayerState().grounded).toBe(true);
+
+    // Open InspectDrawer first, then open Controls Help on top (z-index 55 > 40)
+    engine.openInspect();
+    engine.toggleControlsHelp();
+    expect(engine.getSnapshot().inspecting).toBe(true);
+    expect(engine.getSnapshot().showControlsHelp).toBe(true);
+
+    // First Escape closes Controls Help, leaving InspectDrawer open
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
+    expect(engine.getSnapshot().showControlsHelp).toBe(false);
+    expect(engine.getSnapshot().inspecting).toBe(true);
+
+    // Close InspectDrawer, then open Controls Help alone and verify all gameplay inputs are blocked
+    engine.closeInspect();
+    engine.toggleControlsHelp();
+    const beforeState = window.__CYBER_PORTFOLIO_DEBUG__!.getPlayerState();
+    const camPosBefore = mock.getCamera().position.clone();
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp', bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }));
+    engine.triggerJump();
+    engine.triggerInteract();
+    mock.canvas.dispatchEvent(makePointerEvent('pointerdown', { pointerId: 11, button: 0, clientX: 640, clientY: 360 }));
+    window.dispatchEvent(makePointerEvent('pointermove', { pointerId: 11, clientX: 760, clientY: 360 }));
+    window.dispatchEvent(makePointerEvent('pointerup', { pointerId: 11, button: 0, clientX: 760, clientY: 360 }));
+    mock.canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 250, bubbles: true, cancelable: true }));
+
+    await vi.advanceTimersByTimeAsync(120);
+    const afterState = window.__CYBER_PORTFOLIO_DEBUG__!.getPlayerState();
+    expect(afterState.x).toBeCloseTo(beforeState.x, 4);
+    expect(afterState.z).toBeCloseTo(beforeState.z, 4);
+    expect(afterState.grounded).toBe(true);
+    expect(afterState.waypoint).toBeNull();
+    expect(mock.getCamera().position.x).toBeCloseTo(camPosBefore.x, 4);
+    expect(mock.getCamera().position.z).toBeCloseTo(camPosBefore.z, 4);
 
     engine.dispose();
   });

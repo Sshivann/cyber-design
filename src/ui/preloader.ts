@@ -37,6 +37,7 @@ export class PreloaderController {
   private hiding = false;
   private dismissed = false;
   private disposed = false;
+  private customStatusSet = false;
   private dismissPromise: Promise<void> | null = null;
   private resolveDismiss: (() => void) | null = null;
 
@@ -108,6 +109,7 @@ export class PreloaderController {
     if (this.disposed || !this.statusEl) {
       return;
     }
+    this.customStatusSet = true;
     this.statusEl.textContent = text;
   }
 
@@ -179,7 +181,7 @@ export class PreloaderController {
     }
 
     this.hiding = true;
-    if (this.statusEl) {
+    if (this.statusEl && !this.customStatusSet) {
       this.statusEl.textContent = 'LINK ESTABLISHED // SECTOR-00';
     }
 

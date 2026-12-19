@@ -150,4 +150,17 @@ describe('PreloaderController', () => {
 
     expect(() => controller.dispose()).not.toThrow();
   });
+
+  it('preserves a custom status string set before dismiss()', async () => {
+    const { root, statusEl } = setupPreloaderDom(false);
+    const controller = new PreloaderController({ minDurationMs: 0, fadeDurationMs: 100 });
+    controller.setStatus('NEON NEXUS READY // JACKING IN');
+
+    const dismissPromise = controller.dismiss();
+    await Promise.resolve();
+    expect(statusEl.textContent).toBe('NEON NEXUS READY // JACKING IN');
+    root.dispatchEvent(new Event('transitionend'));
+    await dismissPromise;
+    controller.dispose();
+  });
 });

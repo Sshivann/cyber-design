@@ -9,6 +9,7 @@ export interface SkylineHandle {
 export interface CyberRainHandle {
   group: THREE.Group;
   lines: THREE.LineSegments;
+  setActiveCount(count: number): void;
   update(dt: number): void;
 }
 
@@ -63,9 +64,15 @@ const MATERIAL_TEXTURE_KEYS = [
   'sheenRoughnessMap',
   'transmissionMap',
   'thicknessMap',
+  'matcap',
+  'gradientMap',
+  'anisotropyMap',
+  'iridescenceThicknessMap',
+  'specularColorMap',
+  'specularIntensityMap',
 ] as const;
 
-function createSeededRandom(seed: number): () => number {
+export function createSeededRandom(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -154,9 +161,6 @@ export function disposeObject3D(root: THREE.Object3D): void {
 
     const instanced = obj as THREE.InstancedMesh;
     if (instanced.isInstancedMesh) {
-      if (instanced.morphTexture) {
-        disposeTexture(instanced.morphTexture, disposedTextures);
-      }
       instanced.dispose();
     }
   });
@@ -343,7 +347,7 @@ function createPortalSignTexture(
     ctx.textAlign = 'center';
     ctx.fillText('SECTOR', 126, 114);
     ctx.font = '700 94px "JetBrains Mono", monospace';
-    ctx.fillText(sectorCode, 126, 214);
+    ctx.fillText(sectorCode, 126, 214, 176);
 
     // Main title & subtitle
     ctx.textAlign = 'left';
@@ -563,8 +567,16 @@ export function createMegacitySkyline(
 /**
  * Builds streaky neon cyber-rain LineSegments falling through midnight fog.
  */
-export function createCyberRain(count: number, radius: number): CyberRainHandle {
+export function createCyberRain(
+  count: number,
+  radius: number,
+  initialActiveCount?: number,
+): CyberRainHandle {
   const safeCount = Math.max(1, Math.floor(count));
+  let activeCount = Math.max(
+    0,
+    Math.min(safeCount, Math.floor(initialActiveCount ?? safeCount)),
+  );
   const safeRadius = Math.max(2, radius);
   const rand = createSeededRandom(55123);
 
@@ -613,6 +625,7 @@ export function createCyberRain(count: number, radius: number): CyberRainHandle 
   posAttr.setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('position', posAttr);
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setDrawRange(0, activeCount * 2);
 
   const material = new THREE.LineBasicMaterial({
     vertexColors: true,
@@ -629,12 +642,20 @@ export function createCyberRain(count: number, radius: number): CyberRainHandle 
   return {
     group,
     lines,
+    setActiveCount(nextCount: number): void {
+      const clamped = Math.max(0, Math.min(safeCount, Math.floor(nextCount)));
+      if (clamped === activeCount) {
+        return;
+      }
+      activeCount = clamped;
+      geometry.setDrawRange(0, activeCount * 2);
+    },
     update(dt: number): void {
       if (!Number.isFinite(dt) || dt <= 0) {
         return;
       }
       const clampedDt = Math.min(dt, 0.25);
-      for (let i = 0; i < safeCount; i += 1) {
+      for (let i = 0; i < activeCount; i += 1) {
         const base = i * 6;
         let nextY = positions[base + 1] - speeds[i] * clampedDt;
         if (nextY < -0.5) {

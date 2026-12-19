@@ -300,6 +300,32 @@ describe('CyberMascot', () => {
     mascot.dispose();
   });
 
+  it('converges squash/stretch spring stably toward 1.0 even at dt = 0.1 (10 FPS)', () => {
+    const mascot = new CyberMascot();
+    const scalePivot = mascot.bodyRoot.children[0];
+
+    // Trigger jump impulse then landing impulse
+    mascot.update(0.1, 0.1, makePlayerState({ grounded: false, jumpCount: 1, vy: 12 }));
+    mascot.update(0.1, 0.2, makePlayerState({ grounded: true, jumpCount: 0, vy: 0 }));
+
+    let prevError = Infinity;
+    for (let i = 0; i < 30; i += 1) {
+      mascot.update(0.1, 0.3 + i * 0.1, makePlayerState({ grounded: true }));
+      expect(Number.isFinite(scalePivot.scale.y)).toBe(true);
+      expect(scalePivot.scale.y).toBeGreaterThanOrEqual(0.65);
+      expect(scalePivot.scale.y).toBeLessThanOrEqual(1.38);
+      if (i > 6) {
+        const err = Math.abs(scalePivot.scale.y - 1);
+        expect(err).toBeLessThanOrEqual(prevError + 0.05);
+        prevError = err;
+      }
+    }
+
+    expect(scalePivot.scale.y).toBeCloseTo(1.0, 2);
+    expect(scalePivot.scale.x).toBeCloseTo(1.0, 2);
+    mascot.dispose();
+  });
+
   it('renders crisp CanvasTextures cleanly when a 2D canvas context is available and disposes all cached visor textures', () => {
     const fillRect = vi.fn();
     const fillText = vi.fn();

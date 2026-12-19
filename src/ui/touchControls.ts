@@ -11,26 +11,59 @@ function clamp(value: number, min: number, max: number): number {
 function bindTouchActionButton(
   button: HTMLButtonElement,
   action: () => void,
-): void {
+): () => void {
   let handledByPointerDown = false;
 
-  button.addEventListener('pointerdown', (event) => {
+  const onPointerDown = (event: PointerEvent) => {
+    if (event.button !== undefined && event.button !== 0) {
+      return;
+    }
     event.preventDefault();
     handledByPointerDown = true;
     action();
-  });
+  };
 
-  button.addEventListener('pointercancel', () => {
+  const clearHandled = () => {
     handledByPointerDown = false;
-  });
+  };
 
-  button.addEventListener('click', () => {
-    if (handledByPointerDown) {
+  const onWindowPointerUp = (event: Event) => {
+    const target = event.target;
+    if (
+      typeof Node === 'undefined' ||
+      !(target instanceof Node) ||
+      (target !== button && !button.contains(target))
+    ) {
+      handledByPointerDown = false;
+    }
+  };
+
+  const onClick = (event: MouseEvent) => {
+    if (event.detail !== 0 && handledByPointerDown) {
       handledByPointerDown = false;
       return;
     }
+    handledByPointerDown = false;
     action();
-  });
+  };
+
+  button.addEventListener('pointerdown', onPointerDown);
+  button.addEventListener('pointercancel', clearHandled);
+  button.addEventListener('pointerleave', clearHandled);
+  button.addEventListener('click', onClick);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointerup', onWindowPointerUp);
+  }
+
+  return () => {
+    button.removeEventListener('pointerdown', onPointerDown);
+    button.removeEventListener('pointercancel', clearHandled);
+    button.removeEventListener('pointerleave', clearHandled);
+    button.removeEventListener('click', onClick);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pointerup', onWindowPointerUp);
+    }
+  };
 }
 
 /**
@@ -83,12 +116,14 @@ export class TouchControls {
     this.rootEl.append(this.stickEl, actionsEl);
     this.mountEl.appendChild(this.rootEl);
 
-    bindTouchActionButton(this.jumpBtn, () => {
-      this.engine.triggerJump();
-    });
-    bindTouchActionButton(this.useBtn, () => {
-      this.engine.triggerInteract();
-    });
+    this.cleanupListeners.push(
+      bindTouchActionButton(this.jumpBtn, () => {
+        this.engine.triggerJump();
+      }),
+      bindTouchActionButton(this.useBtn, () => {
+        this.engine.triggerInteract();
+      }),
+    );
 
     this.attachStickListeners();
 
@@ -192,6 +227,12 @@ export class TouchControls {
       this.resetStick();
     };
 
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        this.resetStick();
+      }
+    };
+
     this.stickEl.addEventListener('pointerdown', onPointerDown);
     if (typeof window !== 'undefined') {
       window.addEventListener('pointermove', onPointerMove);
@@ -204,6 +245,12 @@ export class TouchControls {
         () => window.removeEventListener('pointercancel', onPointerEnd),
         () => window.removeEventListener('blur', onBlur),
       );
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      this.cleanupListeners.push(() => {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      });
     }
     this.cleanupListeners.push(() => {
       this.stickEl.removeEventListener('pointerdown', onPointerDown);

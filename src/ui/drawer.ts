@@ -33,6 +33,7 @@ export class InspectDrawer {
 
   private renderedRoomId: RoomId | null = null;
   private renderedOpen = false;
+  private prevFocusEl: HTMLElement | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
 
@@ -46,6 +47,8 @@ export class InspectDrawer {
     this.drawerEl.dataset.role = 'inspect-drawer';
     this.drawerEl.setAttribute('aria-label', 'Exhibit inspector');
     this.drawerEl.setAttribute('aria-hidden', 'true');
+    this.drawerEl.inert = true;
+    this.drawerEl.toggleAttribute('inert', true);
 
     this.toastEl = createEl('div', 'copy-toast');
     this.toastEl.dataset.role = 'copy-toast';
@@ -83,20 +86,42 @@ export class InspectDrawer {
     this.drawerEl.style.setProperty('--room-secondary', room.secondary);
     this.drawerEl.classList.toggle('is-open', snapshot.inspecting);
     this.drawerEl.setAttribute('aria-hidden', String(!snapshot.inspecting));
+    this.drawerEl.inert = !snapshot.inspecting;
+    this.drawerEl.toggleAttribute('inert', !snapshot.inspecting);
 
     if (!snapshot.inspecting) {
+      const wasOpen = this.renderedOpen;
       this.renderedOpen = false;
+      if (wasOpen && this.prevFocusEl) {
+        const target = this.prevFocusEl;
+        this.prevFocusEl = null;
+        if (target.isConnected && !this.drawerEl.contains(target)) {
+          target.focus();
+        }
+      }
       return;
     }
 
-    if (!this.renderedOpen || this.renderedRoomId !== room.id) {
-      this.rebuildContent(room);
+    const opening = !this.renderedOpen;
+    if (opening && typeof document !== 'undefined') {
+      const active = document.activeElement;
+      this.prevFocusEl =
+        active instanceof HTMLElement && !this.drawerEl.contains(active)
+          ? active
+          : null;
+    }
+
+    if (opening || this.renderedRoomId !== room.id) {
+      const closeBtn = this.rebuildContent(room);
       this.renderedRoomId = room.id;
       this.renderedOpen = true;
+      if (opening) {
+        closeBtn.focus();
+      }
     }
   }
 
-  private rebuildContent(room: RoomMeta): void {
+  private rebuildContent(room: RoomMeta): HTMLButtonElement {
     this.drawerEl.replaceChildren();
 
     const inner = createEl('div', 'glass-drawer__inner');
@@ -178,6 +203,7 @@ export class InspectDrawer {
     footer.append(navRow, closeBtn);
     inner.append(scroll, footer);
     this.drawerEl.appendChild(inner);
+    return closeBtn;
   }
 
   private buildControlRow(
@@ -231,10 +257,13 @@ export class InspectDrawer {
     if (spec.type === 'toggle') {
       const initial =
         typeof initialRaw === 'boolean' ? initialRaw : spec.defaultValue;
+      const inputId = `ctrl-${spec.key}`;
 
-      const wrap = createEl('label', 'control-toggle-wrap');
+      const wrap = createEl('div', 'control-toggle-wrap');
       const head = createEl('div', 'control-row__head');
-      head.append(createEl('span', undefined, spec.label));
+      const labelEl = createEl('label', undefined, spec.label);
+      labelEl.htmlFor = inputId;
+      head.append(labelEl);
 
       const statusEl = createEl(
         'span',
@@ -243,11 +272,11 @@ export class InspectDrawer {
       );
 
       const checkbox = createEl('input', 'control-checkbox');
+      checkbox.id = inputId;
       checkbox.type = 'checkbox';
       checkbox.checked = initial;
       checkbox.dataset.paramKey = spec.key;
       checkbox.setAttribute('role', 'switch');
-      checkbox.setAttribute('aria-label', spec.label);
 
       checkbox.addEventListener('change', () => {
         statusEl.textContent = checkbox.checked ? 'ON' : 'OFF';

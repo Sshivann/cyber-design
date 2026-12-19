@@ -18,6 +18,8 @@ const MAX_SHOCKWAVE_RINGS = 10;
 const BLINK_WINDOW_SECONDS = 0.14;
 const SPRING_STIFFNESS = 190;
 const SPRING_DAMPING = 17;
+const MAX_SPRING_DT = 0.02;
+const MAX_SCALE_VEL = 12.0;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -455,10 +457,19 @@ export class CyberMascot {
     this.prevJumpCount = state.jumpCount;
 
     if (safeDt > 0) {
-      const springForce = (1 - this.scaleY) * SPRING_STIFFNESS;
-      const dampForce = -this.scaleVelY * SPRING_DAMPING;
-      this.scaleVelY += (springForce + dampForce) * safeDt;
-      this.scaleY = clamp(this.scaleY + this.scaleVelY * safeDt, 0.65, 1.38);
+      let remaining = safeDt;
+      while (remaining > 0) {
+        const step = Math.min(remaining, MAX_SPRING_DT);
+        const springForce = (1 - this.scaleY) * SPRING_STIFFNESS;
+        const dampForce = -this.scaleVelY * SPRING_DAMPING;
+        this.scaleVelY = clamp(
+          this.scaleVelY + (springForce + dampForce) * step,
+          -MAX_SCALE_VEL,
+          MAX_SCALE_VEL,
+        );
+        this.scaleY = clamp(this.scaleY + this.scaleVelY * step, 0.65, 1.38);
+        remaining -= step;
+      }
     }
     const scaleXZ = 1 / Math.sqrt(Math.max(0.5, this.scaleY));
     this.scalePivot.scale.set(scaleXZ, this.scaleY, scaleXZ);
