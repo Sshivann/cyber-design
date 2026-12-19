@@ -102,6 +102,9 @@ describe('Hybrid Open-World City & Cybernetic Video Billboards', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-19T12:00:00Z'));
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -182,9 +185,18 @@ describe('Hybrid Open-World City & Cybernetic Video Billboards', () => {
       }
     }
 
-    // All 10 video billboards mounted
+    // All 10 video billboards mounted + CyberCityArchitecture mounted
     for (const cfg of PORTFOLIO_CONFIG.billboards) {
       expect(scene.getObjectByName(`VideoBillboard_${cfg.id}`)).toBeDefined();
+    }
+    const arch = scene.getObjectByName('CyberCityArchitecture');
+    expect(arch).toBeDefined();
+    const cyberBuildings = arch!.children.filter((c) => c.name.startsWith('CyberBuilding_'));
+    expect(cyberBuildings.length).toBeGreaterThanOrEqual(16);
+
+    // Every billboard videoUrl targets a local /videos/*.mp4 clip
+    for (const cfg of PORTFOLIO_CONFIG.billboards) {
+      expect(cfg.videoUrl).toMatch(/^\/videos\/[a-z0-9-]+\.mp4$/);
     }
 
     // Live param mutation & prototype-key rejection

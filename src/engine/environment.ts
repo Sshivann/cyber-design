@@ -261,48 +261,150 @@ export function createHazardStripeTexture(
 function createSkylineWindowTexture(
   accentA: THREE.ColorRepresentation,
   accentB: THREE.ColorRepresentation,
+  variant = 0,
 ): THREE.Texture {
   const colA = new THREE.Color(accentA).getStyle();
   const colB = new THREE.Color(accentB).getStyle();
-  const rand = createSeededRandom(90421);
+  const warmAmber = 'rgba(255, 198, 108, 0.72)';
+  const coolGlass = 'rgba(148, 206, 255, 0.58)';
+  const rand = createSeededRandom(90421 + variant * 7919);
 
   return createCanvasTexture(
-    256,
     512,
+    1024,
     (ctx, w, h) => {
-      ctx.fillStyle = '#050711';
+      // Deep obsidian brushed-steel glass base
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, '#070c1a');
+      bg.addColorStop(0.55, '#050812');
+      bg.addColorStop(1, '#03050c');
+      ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
-      const cols = 16;
-      const rows = 44;
+      // Subtle architectural vertical concrete ribs / curtain-wall mullions
+      ctx.fillStyle = 'rgba(120, 150, 210, 0.05)';
+      for (let x = 0; x < w; x += 32) {
+        ctx.fillRect(x, 0, 2, h);
+      }
+
+      const cols = 20;
+      const rows = 58;
       const cellW = w / cols;
       const cellH = h / rows;
 
       for (let r = 0; r < rows; r += 1) {
-        const floorBand = r % 7 === 0 ? 0.85 : 1.0;
-        const rowAccent = r % 11 === 0;
+        const y = r * cellH;
+        const isMechFloor = r % 13 === 0 || (r + variant * 3) % 19 === 0;
+        const isNeonBand = r % 18 === 4 || (variant % 2 === 1 && r === 12);
+        const isLitOfficeRow = rand() > 0.62;
+
+        // Horizontal structural floor slab shadow line
+        ctx.fillStyle = 'rgba(2, 4, 10, 0.92)';
+        ctx.fillRect(0, y, w, 3);
+
+        if (isMechFloor) {
+          // Dark louvered HVAC/mechanical floor with tiny status LEDs
+          ctx.fillStyle = 'rgba(18, 26, 46, 0.72)';
+          ctx.fillRect(0, y + 3, w, cellH - 4);
+          ctx.fillStyle = 'rgba(4, 6, 12, 0.85)';
+          for (let lx = 8; lx < w - 8; lx += 16) {
+            ctx.fillRect(lx, y + 5, 8, cellH - 8);
+          }
+          for (let c = 0; c < cols; c += 5) {
+            if (rand() > 0.4) {
+              ctx.fillStyle = (c + r) % 2 === 0 ? colA : colB;
+              ctx.fillRect(c * cellW + 6, y + cellH * 0.48, 5, 3);
+            }
+          }
+          continue;
+        }
+
+        if (isNeonBand) {
+          // Full-width glowing architectural signage / sponsor accent band
+          ctx.fillStyle = (r + variant) % 2 === 0 ? colA : colB;
+          ctx.globalAlpha = 0.82;
+          ctx.fillRect(10, y + 5, w - 20, Math.max(4, cellH - 9));
+          ctx.fillStyle = '#060914';
+          for (let gx = 28; gx < w - 28; gx += 46) {
+            ctx.fillRect(gx, y + 5, 10, Math.max(4, cellH - 9));
+          }
+          ctx.globalAlpha = 1;
+          continue;
+        }
+
         for (let c = 0; c < cols; c += 1) {
+          // Leave central elevator shaft channel darker with sparse vertical LEDs
+          const inCore = variant !== 2 && (c === 9 || c === 10);
+          const x = c * cellW;
+          if (inCore) {
+            if (rand() > 0.78) {
+              ctx.fillStyle = r % 2 === 0 ? colB : colA;
+              ctx.globalAlpha = 0.65;
+              ctx.fillRect(x + 6, y + 4, cellW - 12, cellH - 7);
+              ctx.globalAlpha = 1;
+            }
+            continue;
+          }
+
           const roll = rand();
-          if (rowAccent && roll > 0.35) {
-            ctx.fillStyle = r % 22 === 0 ? colA : colB;
-            ctx.fillRect(c * cellW + 2, r * cellH + 3, cellW - 4, cellH - 5);
-          } else if (roll > 0.72 * floorBand) {
-            ctx.fillStyle =
-              roll > 0.94 ? colA : roll > 0.87 ? colB : 'rgba(182, 224, 255, 0.55)';
-            ctx.fillRect(c * cellW + 3, r * cellH + 3, cellW - 6, cellH - 6);
+          const threshold = isLitOfficeRow ? 0.34 : 0.74;
+          if (roll > threshold) {
+            const pick = rand();
+            if (pick > 0.92) {
+              ctx.fillStyle = colA;
+              ctx.globalAlpha = 0.95;
+            } else if (pick > 0.83) {
+              ctx.fillStyle = colB;
+              ctx.globalAlpha = 0.92;
+            } else if (pick > 0.64) {
+              ctx.fillStyle = warmAmber;
+              ctx.globalAlpha = 0.78;
+            } else {
+              ctx.fillStyle = coolGlass;
+              ctx.globalAlpha = 0.45 + rand() * 0.4;
+            }
+            // Wide contiguous office pane
+            const paneW = roll > 0.86 ? cellW - 3 : cellW - 5;
+            ctx.fillRect(x + 2, y + 4, paneW, cellH - 7);
+
+            // Micro vertical window blind divider
+            ctx.fillStyle = 'rgba(4, 7, 16, 0.55)';
+            ctx.fillRect(x + paneW * 0.5 + 1, y + 4, 1.5, cellH - 7);
+            ctx.globalAlpha = 1;
           }
         }
       }
 
-      // Vertical neon architectural light spines
+      // Diagonal industrial exoskeleton X-bracing bays
+      ctx.strokeStyle = 'rgba(18, 28, 52, 0.78)';
+      ctx.lineWidth = 6;
+      const braceH = h / 4;
+      for (let b = 0; b < 4; b += 1) {
+        const y0 = b * braceH;
+        const y1 = y0 + braceH;
+        ctx.beginPath();
+        ctx.moveTo(8, y0);
+        ctx.lineTo(w - 8, y1);
+        ctx.moveTo(w - 8, y0);
+        ctx.lineTo(8, y1);
+        ctx.stroke();
+      }
+
+      // Full-height twin vertical neon edge spines
       ctx.fillStyle = colB;
-      ctx.globalAlpha = 0.65;
-      ctx.fillRect(10, 0, 3, h);
+      ctx.globalAlpha = 0.82;
+      ctx.fillRect(6, 0, 5, h);
       ctx.fillStyle = colA;
-      ctx.fillRect(w - 14, 0, 3, h);
+      ctx.fillRect(w - 11, 0, 5, h);
       ctx.globalAlpha = 1;
+
+      // Glowing rooftop parapet collar strip
+      ctx.fillStyle = variant % 2 === 0 ? colB : colA;
+      ctx.fillRect(0, 0, w, 10);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.fillRect(0, 2, w, 3);
     },
-    { repeatX: 1, repeatY: 2 },
+    { repeatX: 1, repeatY: 1 },
   );
 }
 
@@ -407,8 +509,9 @@ function createInspectScreenTexture(
 }
 
 /**
- * Builds an instanced distant megabuilding skyline with procedural neon window facades,
- * stepped tower crowns, atmospheric searchlights, and blinking aviation beacons.
+ * Builds an instanced distant megabuilding skyline with multi-zone cyberpunk
+ * facade textures, brutalist podiums, stepped ziggurat crowns, spires,
+ * glowing edge neon strips, sweeping searchlights, and blinking beacons.
  */
 export function createMegacitySkyline(
   accentA: THREE.ColorRepresentation,
@@ -423,40 +526,55 @@ export function createMegacitySkyline(
   const group = new THREE.Group();
   group.name = 'MegacitySkyline';
 
-  const windowTex = createSkylineWindowTexture(accentA, accentB);
+  const windowTex = createSkylineWindowTexture(accentA, accentB, 0);
   const towerGeo = new THREE.BoxGeometry(1, 1, 1);
   const towerMat = new THREE.MeshStandardMaterial({
-    color: '#0b0f1f',
+    color: '#1b2238',
     map: windowTex,
     emissive: '#ffffff',
     emissiveMap: windowTex,
-    emissiveIntensity: 1.05,
-    roughness: 0.55,
-    metalness: 0.4,
+    emissiveIntensity: 1.08,
+    roughness: 0.48,
+    metalness: 0.45,
   });
 
   const towers = new THREE.InstancedMesh(towerGeo, towerMat, count);
   towers.name = 'SkylineTowers';
 
-  const crownGeo = new THREE.BoxGeometry(1, 1, 1);
-  const crownMat = new THREE.MeshStandardMaterial({
-    color: '#090c18',
-    roughness: 0.6,
-    metalness: 0.5,
+  const darkArchMat = new THREE.MeshStandardMaterial({
+    color: '#080c18',
+    roughness: 0.56,
+    metalness: 0.58,
   });
-  const crowns = new THREE.InstancedMesh(crownGeo, crownMat, count);
+
+  const podiums = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), darkArchMat, count);
+  podiums.name = 'SkylinePodiums';
+
+  const crowns = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), darkArchMat, count);
   crowns.name = 'SkylineCrowns';
 
-  const beaconGeo = new THREE.SphereGeometry(0.32, 8, 8);
+  const bulkheads = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), darkArchMat, count);
+  bulkheads.name = 'SkylineBulkheads';
+
+  const spireGeo = new THREE.CylinderGeometry(0.04, 0.14, 1, 5);
+  const spires = new THREE.InstancedMesh(spireGeo, darkArchMat, count);
+  spires.name = 'SkylineSpires';
+
+  const beaconGeo = new THREE.SphereGeometry(0.36, 8, 8);
   const beaconMatA = new THREE.MeshBasicMaterial({ color: accentA });
   const beaconMatB = new THREE.MeshBasicMaterial({ color: accentB });
 
-  const beaconCountA = Math.ceil(count / 2);
-  const beaconCountB = count - beaconCountA;
-  const beaconsA = new THREE.InstancedMesh(beaconGeo, beaconMatA, beaconCountA);
-  const beaconsB = new THREE.InstancedMesh(beaconGeo, beaconMatB, beaconCountB);
+  const stripGeo = new THREE.BoxGeometry(1, 1, 1);
+  const countA = Math.ceil(count / 2);
+  const countB = count - countA;
+  const beaconsA = new THREE.InstancedMesh(beaconGeo, beaconMatA, countA);
+  const beaconsB = new THREE.InstancedMesh(beaconGeo, beaconMatB, countB);
+  const stripsA = new THREE.InstancedMesh(stripGeo, beaconMatA, countA);
+  const stripsB = new THREE.InstancedMesh(stripGeo, beaconMatB, countB);
   beaconsA.name = 'SkylineBeaconsA';
   beaconsB.name = 'SkylineBeaconsB';
+  stripsA.name = 'SkylineNeonStripsA';
+  stripsB.name = 'SkylineNeonStripsB';
 
   interface BeaconMeta {
     x: number;
@@ -471,69 +589,121 @@ export function createMegacitySkyline(
   const dummy = new THREE.Object3D();
   const colA = new THREE.Color(accentA);
   const colB = new THREE.Color(accentB);
+  let idxA = 0;
+  let idxB = 0;
 
   for (let i = 0; i < count; i += 1) {
     const baseAngle = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.08;
     const radius = minRadius + rand() * (maxRadius - minRadius);
-    const width = 3.8 + rand() * 6.8;
-    const depth = 3.8 + rand() * 6.8;
-    const height = 18 + rand() * 52;
+    const width = 4.4 + rand() * 7.8;
+    const depth = 4.4 + rand() * 7.4;
+    const height = 22 + rand() * 58;
+    const yaw = -baseAngle + (rand() - 0.5) * 0.25;
 
     const x = Math.cos(baseAngle) * radius;
     const z = Math.sin(baseAngle) * radius;
 
+    // Grounded wider podium tier
+    const podiumH = 5.5 + rand() * 6.5;
+    dummy.position.set(x, podiumH * 0.5 - 2.0, z);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(width * 1.24, podiumH, depth * 1.24);
+    dummy.updateMatrix();
+    podiums.setMatrixAt(i, dummy.matrix);
+
+    // Main shaft
     dummy.position.set(x, height * 0.5 - 2.0, z);
-    dummy.rotation.set(0, -baseAngle + (rand() - 0.5) * 0.25, 0);
+    dummy.rotation.set(0, yaw, 0);
     dummy.scale.set(width, height, depth);
     dummy.updateMatrix();
     towers.setMatrixAt(i, dummy.matrix);
     towers.setColorAt(i, i % 2 === 0 ? colA : colB);
 
-    const crownH = 3.0 + rand() * 9.0;
-    dummy.position.set(x, height + crownH * 0.5 - 2.0, z);
-    dummy.scale.set(width * 0.58, crownH, depth * 0.58);
+    // Stepped upper ziggurat crown tier
+    const crownH = 4.0 + rand() * 10.0;
+    const crownY = height + crownH * 0.5 - 2.0;
+    dummy.position.set(x, crownY, z);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(width * 0.68, crownH, depth * 0.68);
     dummy.updateMatrix();
     crowns.setMatrixAt(i, dummy.matrix);
 
+    // Top mechanical penthouse bulkhead
+    const bulkH = 2.4 + rand() * 4.0;
+    dummy.position.set(x, height + crownH + bulkH * 0.5 - 2.0, z);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(width * 0.42, bulkH, depth * 0.42);
+    dummy.updateMatrix();
+    bulkheads.setMatrixAt(i, dummy.matrix);
+
+    // Antenna spire rising above bulkhead
+    const spireH = 6.0 + rand() * 14.0;
+    const spireBaseY = height + crownH + bulkH - 2.0;
+    dummy.position.set(x, spireBaseY + spireH * 0.5, z);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(1, spireH, 1);
+    dummy.updateMatrix();
+    spires.setMatrixAt(i, dummy.matrix);
+
+    // Vertical glowing neon corner edge band facing inward
+    const inwardX = x - Math.cos(baseAngle) * (Math.min(width, depth) * 0.52);
+    const inwardZ = z - Math.sin(baseAngle) * (Math.min(width, depth) * 0.52);
+    dummy.position.set(inwardX, height * 0.5 - 1.5, inwardZ);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(0.28, height * 0.9, 0.28);
+    dummy.updateMatrix();
+
     const meta: BeaconMeta = {
       x,
-      y: height + crownH - 1.5,
+      y: spireBaseY + spireH,
       z,
       phase: rand() * Math.PI * 2,
       speed: 2.0 + rand() * 2.5,
     };
     if (i % 2 === 0) {
+      stripsA.setMatrixAt(idxA, dummy.matrix);
       beaconMetasA.push(meta);
+      idxA += 1;
     } else {
+      stripsB.setMatrixAt(idxB, dummy.matrix);
       beaconMetasB.push(meta);
+      idxB += 1;
     }
   }
 
   towers.instanceMatrix.needsUpdate = true;
   if (towers.instanceColor) towers.instanceColor.needsUpdate = true;
+  podiums.instanceMatrix.needsUpdate = true;
   crowns.instanceMatrix.needsUpdate = true;
+  bulkheads.instanceMatrix.needsUpdate = true;
+  spires.instanceMatrix.needsUpdate = true;
+  stripsA.instanceMatrix.needsUpdate = true;
+  stripsB.instanceMatrix.needsUpdate = true;
 
-  // Distant atmospheric sky beams
-  const beamGeo = new THREE.CylinderGeometry(0.18, 2.1, 64, 12, 1, true);
-  for (let b = 0; b < 5; b += 1) {
-    const angle = (b / 5) * Math.PI * 2 + 0.35;
-    const dist = minRadius + 16;
+  // Distant atmospheric sweeping searchlight sky beams
+  const beamGeo = new THREE.CylinderGeometry(0.22, 2.8, 76, 12, 1, true);
+  const skyBeams: { mesh: THREE.Mesh; baseZ: number; phase: number }[] = [];
+  for (let b = 0; b < 6; b += 1) {
+    const angle = (b / 6) * Math.PI * 2 + 0.35;
+    const dist = minRadius + 14;
     const beamMat = new THREE.MeshBasicMaterial({
       color: b % 2 === 0 ? accentA : accentB,
       transparent: true,
-      opacity: 0.08,
+      opacity: 0.1,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
     const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.set(Math.cos(angle) * dist, 28, Math.sin(angle) * dist);
-    beam.rotation.z = (b % 2 === 0 ? 1 : -1) * 0.14;
-    beam.rotation.x = 0.08;
+    beam.position.set(Math.cos(angle) * dist, 34, Math.sin(angle) * dist);
+    const baseZ = (b % 2 === 0 ? 1 : -1) * 0.16;
+    beam.rotation.z = baseZ;
+    beam.rotation.x = 0.09;
     group.add(beam);
+    skyBeams.push({ mesh: beam, baseZ, phase: b * 1.15 });
   }
 
-  group.add(towers, crowns, beaconsA, beaconsB);
+  group.add(podiums, towers, crowns, bulkheads, spires, stripsA, stripsB, beaconsA, beaconsB);
 
   const updateBeacons = (
     mesh: THREE.InstancedMesh,
@@ -542,7 +712,7 @@ export function createMegacitySkyline(
   ) => {
     for (let i = 0; i < metas.length; i += 1) {
       const m = metas[i];
-      const pulse = Math.sin(elapsed * m.speed + m.phase) > 0.2 ? 1.15 : 0.15;
+      const pulse = Math.sin(elapsed * m.speed + m.phase) > 0.2 ? 1.15 : 0.18;
       dummy.position.set(m.x, m.y, m.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.setScalar(pulse);
@@ -560,6 +730,9 @@ export function createMegacitySkyline(
     update(elapsed: number): void {
       updateBeacons(beaconsA, beaconMetasA, elapsed);
       updateBeacons(beaconsB, beaconMetasB, elapsed);
+      for (const sb of skyBeams) {
+        sb.mesh.rotation.z = sb.baseZ + Math.sin(elapsed * 0.35 + sb.phase) * 0.18;
+      }
     },
   };
 }

@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { PORTFOLIO_CONFIG, type RoomId } from '../data/portfolio';
+import {
+  createCyberCityArchitecture,
+  type CyberArchitectureHandle,
+} from './cyberArchitecture';
 import { createVideoBillboard, type VideoBillboardHandle } from '../engine/billboards';
 import { DISTRICT_LAYOUTS, OPEN_WORLD_BOUNDS } from '../engine/cityLayout';
 import type {
@@ -215,6 +219,7 @@ export class OpenWorldCity {
 
   private floorMat: THREE.ShaderMaterial | null = null;
   private skyline: SkylineHandle | null = null;
+  private architecture: CyberArchitectureHandle | null = null;
   private rain: CyberRainHandle | null = null;
   private billboards: VideoBillboardHandle[] = [];
   private jumpPadHandles: JumpPadHandle[] = [];
@@ -391,6 +396,7 @@ export class OpenWorldCity {
     }
 
     this.skyline?.update(elapsed);
+    this.architecture?.update(elapsed);
 
     if (this.rain) {
       const targetRain = quality === 'eco' ? RAIN_ECO_COUNT : RAIN_HIGH_COUNT;
@@ -447,6 +453,7 @@ export class OpenWorldCity {
     this.prevFog = null;
     this.floorMat = null;
     this.skyline = null;
+    this.architecture = null;
     this.rain = null;
     this.jumpPadHandles = [];
     this.pedestals.clear();
@@ -597,10 +604,13 @@ export class OpenWorldCity {
   private buildPerimeterAndSkyline(quality: QualityMode): void {
     this.skyline = createMegacitySkyline('#ff2a55', '#00f0ff', {
       buildingCount: 84,
-      minRadius: 62,
-      maxRadius: 118,
+      minRadius: 72,
+      maxRadius: 124,
     });
     this.root.add(this.skyline.group);
+
+    this.architecture = createCyberCityArchitecture();
+    this.root.add(this.architecture.group);
 
     this.rain = createCyberRain(RAIN_HIGH_COUNT, 56);
     const activeCount = quality === 'eco' ? RAIN_ECO_COUNT : RAIN_HIGH_COUNT;
@@ -934,7 +944,7 @@ export class OpenWorldCity {
         new THREE.MeshBasicMaterial({
           color: sx < 0 ? '#00f0ff' : '#fcee0a',
           transparent: true,
-          opacity: 0.08,
+          opacity: 0.045,
           side: THREE.DoubleSide,
           depthWrite: false,
           blending: THREE.AdditiveBlending,

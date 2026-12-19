@@ -208,14 +208,14 @@ vec3 sampleProcedural(vec2 uv, float t) {
 void main() {
   float t = uTime + uPhase * 7.0;
 
-  // Periodic horizontal VHS tracking tear glitch
-  float glitchWindow = step(0.92, sin(t * 1.35 + uPhase * 3.1) * 0.5 + 0.5);
+  // Periodic horizontal VHS tracking tear glitch (subtle so real .mp4 clips read crisply)
+  float glitchWindow = step(0.965, sin(t * 1.35 + uPhase * 3.1) * 0.5 + 0.5);
   float bandNoise = hash12(vec2(floor(vUv.y * 24.0), floor(t * 14.0)));
-  float tear = (bandNoise - 0.5) * 0.045 * glitchWindow;
+  float tear = (bandNoise - 0.5) * 0.028 * glitchWindow;
   vec2 gUv = vec2(fract(vUv.x + tear), vUv.y);
 
   // Subtle RGB chromatic split on edges and during glitch bursts
-  float split = 0.0028 + glitchWindow * 0.009;
+  float split = 0.0018 + glitchWindow * 0.007;
   vec3 col;
   if (uUseVideo > 0.5) {
     float r = texture2D(uVideoTex, clamp(gUv + vec2(split, 0.0), 0.0, 1.0)).r;
@@ -493,6 +493,9 @@ export function createVideoBillboard(
       el.addEventListener('loadeddata', onReady);
       el.addEventListener('playing', onReady);
       el.addEventListener('error', onError);
+      if (el.readyState >= 2) {
+        onReady();
+      }
       cleanupVideoListeners = () => {
         el.removeEventListener('loadeddata', onReady);
         el.removeEventListener('playing', onReady);

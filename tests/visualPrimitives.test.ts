@@ -353,6 +353,7 @@ describe('CyberMascot', () => {
       ellipse,
       save: vi.fn(),
       restore: vi.fn(),
+      createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
     };
     const fakeCanvas = {
       width: 0,
