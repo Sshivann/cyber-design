@@ -365,6 +365,7 @@ export class NexusHubRoom extends BaseCyberRoom {
       0.014,
       Math.cos(angle) * midR,
     );
+    strip.userData.walkableFloor = true;
     this.root.add(strip);
   }
 

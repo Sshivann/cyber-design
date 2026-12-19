@@ -719,4 +719,76 @@ describe('Modular Cyberpunk Rooms & Registry', () => {
 
     room.dispose();
   });
+
+  it('tags flat floor pads, tempo plates, hazard trim, and conduit strips as walkableFloor for click-to-move', () => {
+    const nexus = createRoom('nexus');
+    const nexusScene = new THREE.Scene();
+    nexus.build(nexusScene, 'high');
+
+    const jumpPad = nexusScene.getObjectByName('CyberJumpPad')!;
+    let jumpPadMeshes = 0;
+    jumpPad.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        jumpPadMeshes += 1;
+        expect(obj.userData.walkableFloor).toBe(true);
+      }
+    });
+    expect(jumpPadMeshes).toBeGreaterThan(0);
+
+    const conduitStrips: THREE.Mesh[] = [];
+    nexusScene.traverse((obj) => {
+      if (
+        obj instanceof THREE.Mesh &&
+        obj.geometry instanceof THREE.PlaneGeometry &&
+        Math.abs(obj.position.y - 0.014) < 0.002
+      ) {
+        conduitStrips.push(obj);
+      }
+    });
+    expect(conduitStrips.length).toBeGreaterThan(0);
+    for (const strip of conduitStrips) {
+      expect(strip.userData.walkableFloor).toBe(true);
+    }
+
+    const hazardTrim = nexusScene.getObjectByName('HazardTrim');
+    if (hazardTrim) {
+      hazardTrim.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          expect(obj.userData.walkableFloor).toBe(true);
+        }
+      });
+    }
+    nexus.dispose();
+
+    const katana = createRoom('katana');
+    const katanaScene = new THREE.Scene();
+    katana.build(katanaScene, 'high');
+    const tempoMeshes: THREE.Mesh[] = [];
+    katanaScene.traverse((obj) => {
+      if (
+        obj instanceof THREE.Mesh &&
+        ((obj.geometry instanceof THREE.CylinderGeometry && Math.abs(obj.position.y - 0.04) < 0.002) ||
+          (obj.geometry instanceof THREE.TorusGeometry && Math.abs(obj.position.y - 0.09) < 0.002))
+      ) {
+        tempoMeshes.push(obj);
+      }
+    });
+    expect(tempoMeshes.length).toBeGreaterThan(0);
+    for (const mesh of tempoMeshes) {
+      expect(mesh.userData.walkableFloor).toBe(true);
+    }
+    katana.dispose();
+
+    const signal = createRoom('signal');
+    const signalScene = new THREE.Scene();
+    signal.build(signalScene, 'high');
+    const signalTrim = signalScene.getObjectByName('HazardTrim')!;
+    expect(signalTrim).toBeDefined();
+    signalTrim.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        expect(obj.userData.walkableFloor).toBe(true);
+      }
+    });
+    signal.dispose();
+  });
 });

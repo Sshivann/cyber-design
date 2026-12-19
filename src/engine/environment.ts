@@ -1055,6 +1055,10 @@ export function createJumpPad(
     pulseRings.push({ mesh, mat, phase: i * 0.5 });
   }
 
+  group.traverse((obj) => {
+    obj.userData.walkableFloor = true;
+  });
+
   return {
     group,
     update(_dt: number, elapsed: number): void {
@@ -1130,6 +1134,10 @@ export function createHazardTrim(
       group.add(corner);
     }
   }
+
+  group.traverse((obj) => {
+    obj.userData.walkableFloor = true;
+  });
 
   return group;
 }

@@ -463,6 +463,7 @@ export class KatanaTypeRoom extends BaseCyberRoom {
         padMat,
       );
       disc.position.set(spec.x, 0.04, spec.z);
+      disc.userData.walkableFloor = true;
       this.root.add(disc);
 
       const ringMesh = new THREE.Mesh(
@@ -471,6 +472,7 @@ export class KatanaTypeRoom extends BaseCyberRoom {
       );
       ringMesh.rotation.x = Math.PI / 2;
       ringMesh.position.set(spec.x, 0.09, spec.z);
+      ringMesh.userData.walkableFloor = true;
       this.root.add(ringMesh);
 
       this.tempoPlates.push({
