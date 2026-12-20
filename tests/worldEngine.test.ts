@@ -166,10 +166,15 @@ describe('WorldEngine', () => {
       nearPortal: null,
       nearInspect: false,
       nearInspectRoom: null,
+      nearKiosk: null,
       inspecting: false,
       sfxEnabled: true,
       quality: 'high',
       showControlsHelp: false,
+      atmosphereMood: undefined,
+      shardsCollected: undefined,
+      shardsTotal: undefined,
+      statusMessage: null,
     });
     expect(mock.pipeline.render).toHaveBeenCalledTimes(1);
 

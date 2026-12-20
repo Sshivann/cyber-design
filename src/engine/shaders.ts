@@ -42,8 +42,9 @@ float valueNoise2D(vec2 p) {
 `;
 
 /**
- * Dual-layer wet hex + square neon grid floor shader with specular horizon sheen
- * and radial electromagnetic pulse shockwaves triggered by footsteps/jumps/landings.
+ * Gritty wet Tokyo asphalt street shader with concrete expansion seams,
+ * rain-puddle specular reflections of warm sodium/scarlet/cyan neon lights,
+ * animated raindrop ripples, and restrained reactive footstep/dash pulses.
  */
 export function createNeonGridFloorMaterial(
   primaryHex: THREE.ColorRepresentation,
@@ -57,6 +58,7 @@ export function createNeonGridFloorMaterial(
       uPulseAge: { value: 10 },
       uPrimary: { value: new THREE.Color(primaryHex) },
       uSecondary: { value: new THREE.Color(secondaryHex) },
+      uWarmAccent: { value: new THREE.Color('#ff9c42') },
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldPos;
@@ -73,6 +75,7 @@ export function createNeonGridFloorMaterial(
       uniform float uPulseAge;
       uniform vec3 uPrimary;
       uniform vec3 uSecondary;
+      uniform vec3 uWarmAccent;
 
       varying vec3 vWorldPos;
 
@@ -85,80 +88,91 @@ export function createNeonGridFloorMaterial(
         return 1.0 - min(dist / lineWidth, 1.0);
       }
 
-      float hexDist(vec2 p) {
-        p = abs(p);
-        float c = dot(p, normalize(vec2(1.0, 1.7320508)));
-        return max(c, p.x);
-      }
-
-      float hexEdgeFactor(vec2 coord, float width) {
-        vec2 r = vec2(1.0, 1.7320508);
-        vec2 h = r * 0.5;
-        vec2 a = mod(coord, r) - h;
-        vec2 b = mod(coord - h, r) - h;
-        vec2 gv = dot(a, a) < dot(b, b) ? a : b;
-        float d = 0.5 - hexDist(gv);
-        float aa = length(fwidth(coord)) * 0.75 + width;
-        return 1.0 - smoothstep(0.0, aa, d);
+      float rainRipple(vec2 p, float t) {
+        vec2 cell = floor(p);
+        vec2 f = fract(p) - 0.5;
+        float seed = hash21(cell);
+        float phase = fract(t * (0.65 + seed * 0.45) + seed * 6.2831);
+        float d = length(f - (vec2(hash21(cell + 13.7), hash21(cell + 29.3)) - 0.5) * 0.35);
+        float ring = exp(-pow((d - phase * 0.24) * 44.0, 2.0));
+        return ring * (1.0 - phase) * step(0.58, seed);
       }
 
       void main() {
         vec2 xz = vWorldPos.xz;
         float radialDist = length(xz);
 
-        // Wet asphalt / carbon deck puddle variation
-        float n1 = valueNoise2D(xz * 0.24 + vec2(3.1, 7.4));
-        float n2 = valueNoise2D(xz * 0.78 - vec2(uTime * 0.03, uTime * 0.02));
-        float wetness = smoothstep(0.32, 0.75, n1 * 0.65 + n2 * 0.35);
+        // Multi-octave asphalt aggregate + broad rain puddles
+        float macro = valueNoise2D(xz * 0.14 + vec2(3.1, 7.4));
+        float mid = valueNoise2D(xz * 0.48 + vec2(-5.2, 11.1));
+        float grain = valueNoise2D(xz * 4.8);
+        float micro = valueNoise2D(xz * 14.5);
+        float puddle = smoothstep(0.44, 0.72, macro * 0.68 + mid * 0.32);
 
-        // Fine square grid (1m), major sector square grid (4m), and inner hex sub-lattice
-        float fineSq = gridFactor(xz, 1.15);
-        float majorSq = gridFactor(xz * 0.25, 1.45);
-        float hexGrid = hexEdgeFactor(xz * 0.68, 0.018);
+        // Subtle concrete slab expansion joints (no plastic rainbow grid)
+        float slabJoint = gridFactor(xz * 0.25, 1.05);
+        float subTile = gridFactor(xz * 0.5, 0.75);
+        float oilSheen = valueNoise2D(xz * 0.85 - vec2(uTime * 0.015, -uTime * 0.01));
 
-        // Base dark wet cyber-deck
-        vec3 baseDeck = mix(vec3(0.016, 0.021, 0.042), vec3(0.008, 0.012, 0.026), wetness);
+        // Gritty dark wet slate asphalt base
+        vec3 dryAsphalt = vec3(0.026, 0.031, 0.038) * (0.76 + 0.36 * grain + 0.14 * micro);
+        vec3 wetAsphalt = vec3(0.012, 0.016, 0.022) * (0.85 + 0.2 * oilSheen);
+        vec3 baseDeck = mix(dryAsphalt, wetAsphalt, puddle);
 
-        // Specular horizon sheen along camera view ray
+        // Worn dark concrete joints & subtle drainage channel lines
+        baseDeck *= 1.0 - slabJoint * 0.42;
+        baseDeck += vec3(0.018, 0.022, 0.028) * subTile * 0.22 * (1.0 - puddle);
+
+        // Animated delicate raindrop concentric ripple rings inside puddles
+        float r1 = rainRipple(xz * 1.95, uTime * 1.2);
+        float r2 = rainRipple(xz * 2.85 + vec2(4.7, 9.2), uTime * 1.35);
+        float ripple = (r1 + r2 * 0.55) * puddle;
+
+        // Wet puddle reflection streaks stretching toward camera from neon signage + sodium lamps
         vec3 toCam = cameraPosition - vWorldPos;
         float toCamLen = length(toCam);
         vec3 viewDir = toCamLen > 0.0001 ? toCam / toCamLen : vec3(0.0, 1.0, 0.0);
         vec3 rippleNormal = normalize(vec3(
-          (valueNoise2D(xz * 1.9 + uTime * 0.25) - 0.5) * 0.14 * wetness,
+          (grain - 0.5) * 0.09 * (1.0 - puddle * 0.65) + (r1 - r2) * 0.18 * puddle,
           1.0,
-          (valueNoise2D(xz * 1.9 - uTime * 0.22 + 11.7) - 0.5) * 0.14 * wetness
+          (micro - 0.5) * 0.09 * (1.0 - puddle * 0.65) + (r2 - r1) * 0.18 * puddle
         ));
-        float fresnel = pow(max(1.0 - clamp(dot(rippleNormal, viewDir), 0.0, 1.0), 0.0001), 3.4);
+        float fresnel = pow(max(1.0 - clamp(dot(rippleNormal, viewDir), 0.0, 1.0), 0.0001), 3.1);
         vec3 reflectDir = reflect(-viewDir, rippleNormal);
-        float horizonGlow = smoothstep(-0.1, 0.45, reflectDir.y) * (1.0 - smoothstep(0.35, 0.9, reflectDir.y));
-        float citySweep = 0.5 + 0.5 * sin(reflectDir.x * 4.5 + uTime * 0.45);
-        vec3 horizonColor = mix(uSecondary, uPrimary, citySweep);
-        vec3 specularSheen = horizonColor * fresnel * (0.14 + 0.34 * wetness + 0.25 * horizonGlow);
 
-        // Neon grid illumination
-        float gridBreath = 0.82 + 0.18 * sin(uTime * 1.4 - radialDist * 0.22);
-        vec3 gridColor =
-          uSecondary * fineSq * 0.16 * (0.45 + 0.55 * wetness) +
-          uPrimary * majorSq * 0.48 * gridBreath +
-          mix(uSecondary, uPrimary, 0.28) * hexGrid * 0.24 * (0.4 + 0.6 * smoothstep(2.0, 16.0, radialDist));
+        // Broken shimmering vertical neon reflections across puddles (warm sodium, scarlet, cyan)
+        float streakCoord = xz.x * 0.34 + reflectDir.x * 5.2;
+        float bandWarm = smoothstep(0.62, 0.95, 0.5 + 0.5 * sin(streakCoord * 1.85 + 0.8));
+        float bandScarlet = smoothstep(0.66, 0.96, 0.5 + 0.5 * sin(streakCoord * 2.4 - 1.9 + sin(xz.y * 0.25)));
+        float bandCyan = smoothstep(0.64, 0.96, 0.5 + 0.5 * cos(streakCoord * 1.4 + 2.2));
+        float shimmer = 0.72 + 0.28 * sin(xz.y * 2.2 + uTime * 1.1 + grain * 5.0);
 
-        // Reactive footstep/jump/landing radial electromagnetic pulse
-        float pulseAlive = step(0.0, uPulseAge) * step(uPulseAge, 2.2) * exp(-uPulseAge * 1.95);
+        vec3 envRefl =
+          uWarmAccent * bandWarm * 0.52 +
+          uPrimary * bandScarlet * 0.48 +
+          uSecondary * bandCyan * 0.40;
+        vec3 specularSheen = envRefl * shimmer * fresnel * (0.16 + 0.88 * puddle);
+        specularSheen += (uSecondary * 0.22 + uWarmAccent * 0.16) * ripple * 0.22;
+
+        // Restrained glowing hairline only on every 4m seam near footstep/ambient pulse
+        float subtleSeam = slabJoint * (0.045 + 0.04 * puddle);
+        vec3 gridColor = mix(uSecondary, uWarmAccent, 0.4) * subtleSeam;
+
+        // Reactive footstep/jump/dash electromagnetic ring (tight & crisp, not gaudy)
+        float pulseAlive = step(0.0, uPulseAge) * step(uPulseAge, 1.9) * exp(-uPulseAge * 2.3);
         float pulseDist = length(xz - uPulsePos);
-        float ringRadius = max(0.0, uPulseAge) * 10.5;
-        float mainBand = (pulseDist - ringRadius) * 2.4;
-        float echoBand = (pulseDist - ringRadius * 0.68) * 3.1;
+        float ringRadius = max(0.0, uPulseAge) * 9.5;
+        float mainBand = (pulseDist - ringRadius) * 3.4;
+        float echoBand = (pulseDist - ringRadius * 0.65) * 4.2;
         float mainWave = exp(-(mainBand * mainBand));
-        float echoWave = exp(-(echoBand * echoBand)) * 0.45;
+        float echoWave = exp(-(echoBand * echoBand)) * 0.38;
         float pulseEnergy = (mainWave + echoWave) * pulseAlive;
-        vec3 pulseColor = mix(uSecondary, uPrimary, 0.32) * pulseEnergy * (0.65 + 1.35 * max(majorSq, hexGrid));
+        vec3 pulseColor = mix(uSecondary, uPrimary, 0.38) * pulseEnergy * (0.36 + 0.75 * puddle + 0.65 * slabJoint);
 
-        // Subtle center/outer distance blend so deck dissolves smoothly into night fog
-        float edgeFade = 1.0 - smoothstep(18.0, 42.0, radialDist);
-        vec3 fogTint = vec3(0.015, 0.018, 0.036);
-
-        vec3 color = (baseDeck + specularSheen + gridColor + pulseColor) * (0.32 + 0.68 * edgeFade);
-        color = mix(fogTint, color, 1.0 - smoothstep(16.0, 46.0, radialDist));
+        // Smooth atmospheric dissolve into deep slate rain fog
+        vec3 fogTint = vec3(0.024, 0.032, 0.048);
+        vec3 color = baseDeck + specularSheen + gridColor + pulseColor;
+        color = mix(fogTint, color, 0.42 + 0.58 * (1.0 - smoothstep(16.0, 46.0, radialDist)));
 
         gl_FragColor = vec4(color, 1.0);
       }

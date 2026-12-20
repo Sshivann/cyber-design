@@ -10,8 +10,9 @@ export const CAMERA_PITCH_MAX = 1.15;
 export const CAMERA_DISTANCE_MIN = 4.2;
 export const CAMERA_DISTANCE_MAX = 16.0;
 
-const DEFAULT_PITCH = 0.24;
-const DEFAULT_DISTANCE = 9.0;
+const DEFAULT_PITCH = 0.215;
+const DEFAULT_DISTANCE = 9.4;
+const BASE_FOV = 56;
 const ORBIT_SENSITIVITY = 0.006;
 const ZOOM_SENSITIVITY = 0.008;
 const TARGET_HEIGHT_OFFSET = 1.65;
@@ -53,6 +54,7 @@ export class CameraRig {
   private readonly desiredPos = new THREE.Vector3();
 
   private initialized = false;
+  private fovKick = 0;
   private inspectPose: { target: THREE.Vector3; cameraPos: THREE.Vector3 } | null = null;
 
   constructor(camera?: THREE.PerspectiveCamera) {
@@ -69,6 +71,13 @@ export class CameraRig {
 
   public getDistance(): number {
     return this.distance;
+  }
+
+  public triggerFovKick(boostDeg: number): void {
+    if (!Number.isFinite(boostDeg)) {
+      return;
+    }
+    this.fovKick = clamp(Math.max(this.fovKick, boostDeg), 0, 14);
   }
 
   public isInspecting(): boolean {
@@ -120,6 +129,12 @@ export class CameraRig {
     this.currentTarget.copy(this.desiredTarget);
     this.currentPos.copy(this.desiredPos);
     this.initialized = true;
+    this.fovKick = 0;
+    if (Math.abs(this.camera.fov - BASE_FOV) > 0.05) {
+      this.camera.fov = BASE_FOV;
+      this.camera.updateProjectionMatrix();
+    }
+
     this.camera.position.copy(this.currentPos);
     this.camera.lookAt(this.currentTarget);
   }
@@ -169,6 +184,19 @@ export class CameraRig {
       this.currentTarget.lerp(this.desiredTarget, followAlpha);
       this.currentPos.lerp(this.desiredPos, followAlpha);
       this.currentPos.y = Math.max(MIN_CAMERA_Y, this.currentPos.y);
+    }
+
+    if (this.fovKick > 0.01) {
+      this.fovKick *= Math.exp(-6.5 * dt);
+      const nextFov = BASE_FOV + this.fovKick;
+      if (Math.abs(this.camera.fov - nextFov) > 0.05) {
+        this.camera.fov = nextFov;
+        this.camera.updateProjectionMatrix();
+      }
+    } else if (Math.abs(this.camera.fov - BASE_FOV) > 0.05) {
+      this.fovKick = 0;
+      this.camera.fov = BASE_FOV;
+      this.camera.updateProjectionMatrix();
     }
 
     this.camera.position.copy(this.currentPos);

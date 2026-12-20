@@ -242,8 +242,11 @@ describe('Cyber UI Layer', () => {
     const modal = hudRoot.querySelector('[data-role="controls-modal"]')!;
     expect(modal).not.toBeNull();
     expect(modal.textContent).toContain('[WASD / ARROWS] ROAM CITY');
+    expect(modal.textContent).toContain('[SHIFT] CYBER DASH');
     expect(modal.textContent).toContain('[SPACE] JUMP / DOUBLE BOOST');
-    expect(modal.textContent).toContain('[E / CLICK] INSPECT EXHIBIT');
+    expect(modal.textContent).toContain('[CLICK SCREEN] HACK BILLBOARD');
+    expect(modal.textContent).toContain('[E / CLICK] USE KIOSK / INSPECT');
+    expect(modal.textContent).toContain('[N] ATMOSPHERE MOOD');
     expect(modal.textContent).toContain('[00–05] FAST TRAVEL');
 
     const closeHelpBtn = hudRoot.querySelector<HTMLButtonElement>(

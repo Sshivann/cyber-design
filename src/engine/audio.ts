@@ -382,6 +382,168 @@ export class CyberAudioEngine {
     });
   }
 
+  public playDash(): void {
+    const ready = this.getReadyGraph();
+    if (!ready) return;
+    const { ctx, destination } = ready;
+    const now = ctx.currentTime;
+
+    this.triggerTone({
+      ctx,
+      destination,
+      type: 'sawtooth',
+      startFreq: 190,
+      endFreq: 68,
+      startTime: now,
+      duration: 0.22,
+      peakGain: 0.095,
+      filterFreqStart: 1800,
+      filterFreqEnd: 280,
+      exponentialFreq: true,
+    });
+
+    this.triggerNoiseBurst({
+      ctx,
+      destination,
+      startTime: now,
+      duration: 0.22,
+      peakGain: 0.11,
+      filterType: 'bandpass',
+      startFreq: 2400,
+      endFreq: 520,
+      q: 1.4,
+    });
+  }
+
+  public playCollectShard(index = 1): void {
+    const ready = this.getReadyGraph();
+    if (!ready) return;
+    const { ctx, destination } = ready;
+    const now = ctx.currentTime;
+    const base = 523.25 * Math.pow(1.06, Math.min(8, Math.max(0, index - 1)));
+
+    this.triggerTone({
+      ctx,
+      destination,
+      type: 'triangle',
+      startFreq: base,
+      endFreq: base * 1.5,
+      startTime: now,
+      duration: 0.18,
+      peakGain: 0.09,
+      exponentialFreq: true,
+    });
+    this.triggerTone({
+      ctx,
+      destination,
+      type: 'sine',
+      startFreq: base * 2,
+      endFreq: base * 2.5,
+      startTime: now + 0.06,
+      duration: 0.26,
+      peakGain: 0.065,
+      exponentialFreq: true,
+    });
+  }
+
+  public playHackScreen(): void {
+    const ready = this.getReadyGraph();
+    if (!ready) return;
+    const { ctx, destination } = ready;
+    const now = ctx.currentTime;
+
+    this.triggerNoiseBurst({
+      ctx,
+      destination,
+      startTime: now,
+      duration: 0.12,
+      peakGain: 0.075,
+      filterType: 'bandpass',
+      startFreq: 3200,
+      endFreq: 980,
+      q: 2.2,
+    });
+    this.triggerTone({
+      ctx,
+      destination,
+      type: 'square',
+      startFreq: 880,
+      endFreq: 440,
+      startTime: now + 0.03,
+      duration: 0.09,
+      peakGain: 0.04,
+      exponentialFreq: true,
+    });
+  }
+
+  public playVending(): void {
+    const ready = this.getReadyGraph();
+    if (!ready) return;
+    const { ctx, destination } = ready;
+    const now = ctx.currentTime;
+
+    this.triggerTone({
+      ctx,
+      destination,
+      type: 'sine',
+      startFreq: 660,
+      endFreq: 990,
+      startTime: now,
+      duration: 0.1,
+      peakGain: 0.07,
+      exponentialFreq: true,
+    });
+    this.triggerTone({
+      ctx,
+      destination,
+      type: 'triangle',
+      startFreq: 990,
+      endFreq: 1320,
+      startTime: now + 0.09,
+      duration: 0.16,
+      peakGain: 0.06,
+      exponentialFreq: true,
+    });
+  }
+
+  public playSteam(): void {
+    const ready = this.getReadyGraph();
+    if (!ready) return;
+    const { ctx, destination } = ready;
+    const now = ctx.currentTime;
+
+    this.triggerNoiseBurst({
+      ctx,
+      destination,
+      startTime: now,
+      duration: 0.42,
+      peakGain: 0.065,
+      filterType: 'highpass',
+      startFreq: 1400,
+      endFreq: 2600,
+      q: 0.8,
+    });
+  }
+
+  public playPropBump(): void {
+    const ready = this.getReadyGraph();
+    if (!ready) return;
+    const { ctx, destination } = ready;
+    const now = ctx.currentTime;
+
+    this.triggerTone({
+      ctx,
+      destination,
+      type: 'triangle',
+      startFreq: 175,
+      endFreq: 62,
+      startTime: now,
+      duration: 0.08,
+      peakGain: 0.055,
+      exponentialFreq: true,
+    });
+  }
+
   public dispose(): void {
     if (this.disposed) {
       return;

@@ -14,6 +14,7 @@ export interface PlayerFrameEvents {
   landedImpact: number;
   stepped: boolean;
   jumpPadTriggered: boolean;
+  dashed?: boolean;
 }
 
 export interface PlayerState {
@@ -61,6 +62,9 @@ const WAYPOINT_ARRIVAL_RADIUS = 0.35;
 const WAYPOINT_STUCK_TIMEOUT = 0.65;
 const BLINK_CYCLE_SECONDS = 3.0;
 const JUMP_PAD_ACTIVATION_Y = 0.35;
+const DASH_SPEED = 19.6;
+const DASH_DURATION_SECONDS = 0.22;
+const DASH_COOLDOWN_SECONDS = 0.85;
 const MAX_SUBSTEP_DT = 0.05;
 const MAX_FRAME_DT = 2.0;
 const TURN_DAMP_K = 16.0;
@@ -140,6 +144,11 @@ export class PlayerController {
   private waypointStuckTime = 0;
   private pendingJumped = false;
   private pendingDoubleJumped = false;
+  private pendingDashed = false;
+  private dashTimer = 0;
+  private dashCooldown = 0;
+  private dashDirX = 0;
+  private dashDirZ = 1;
   private warping = false;
 
   constructor(initialX = 0, initialZ = 0, initialYaw = 0) {
@@ -236,6 +245,9 @@ export class PlayerController {
     this.waypointStuckTime = 0;
     this.pendingJumped = false;
     this.pendingDoubleJumped = false;
+    this.pendingDashed = false;
+    this.dashTimer = 0;
+    this.dashCooldown = 0;
     this.warping = false;
     this.state.expression = 'idle';
   }
@@ -266,6 +278,38 @@ export class PlayerController {
     return false;
   }
 
+  public getDashCooldownRatio(): number {
+    return clamp(1 - this.dashCooldown / DASH_COOLDOWN_SECONDS, 0, 1);
+  }
+
+  public isDashing(): boolean {
+    return this.dashTimer > 0;
+  }
+
+  public refillDash(): void {
+    this.dashCooldown = 0;
+  }
+
+  public triggerDash(cameraYaw: number): boolean {
+    if (this.dashCooldown > 0 || this.dashTimer > 0) {
+      return false;
+    }
+    const { wishX, wishZ } = this.computeWishDirection(cameraYaw);
+    const wishMag = Math.hypot(wishX, wishZ);
+    if (wishMag > 0.05) {
+      this.dashDirX = wishX / wishMag;
+      this.dashDirZ = wishZ / wishMag;
+    } else {
+      this.dashDirX = Math.sin(this.state.yaw);
+      this.dashDirZ = Math.cos(this.state.yaw);
+    }
+    this.state.waypoint = null;
+    this.dashTimer = DASH_DURATION_SECONDS;
+    this.dashCooldown = DASH_COOLDOWN_SECONDS;
+    this.pendingDashed = true;
+    return true;
+  }
+
   public update(
     dt: number,
     cameraYaw: number,
@@ -280,7 +324,14 @@ export class PlayerController {
       landedImpact: 0,
       stepped: false,
       jumpPadTriggered: false,
+      dashed: false,
     };
+
+    if (this.pendingDashed) {
+      events.dashed = true;
+      this.pendingDashed = false;
+      this.recordPulse();
+    }
 
     if (this.pendingJumped) {
       events.jumped = true;
@@ -321,6 +372,7 @@ export class PlayerController {
     events: PlayerFrameEvents,
   ): void {
     this.state.lastPulseAge = Math.min(99, this.state.lastPulseAge + dt);
+    this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     this.state.blinkTimer -= dt;
     if (this.state.blinkTimer <= 0) {
       this.state.blinkTimer += BLINK_CYCLE_SECONDS;
@@ -328,10 +380,16 @@ export class PlayerController {
 
     const { wishX, wishZ, manualActive } = this.computeWishDirection(cameraYaw);
 
-    const accel = this.state.grounded ? GROUND_ACCEL : AIR_ACCEL;
-    const maxDeltaV = accel * dt;
-    this.state.vx = approachVelocity(this.state.vx, wishX * MOVE_SPEED, maxDeltaV);
-    this.state.vz = approachVelocity(this.state.vz, wishZ * MOVE_SPEED, maxDeltaV);
+    if (this.dashTimer > 0) {
+      this.dashTimer = Math.max(0, this.dashTimer - dt);
+      this.state.vx = this.dashDirX * DASH_SPEED;
+      this.state.vz = this.dashDirZ * DASH_SPEED;
+    } else {
+      const accel = this.state.grounded ? GROUND_ACCEL : AIR_ACCEL;
+      const maxDeltaV = accel * dt;
+      this.state.vx = approachVelocity(this.state.vx, wishX * MOVE_SPEED, maxDeltaV);
+      this.state.vz = approachVelocity(this.state.vz, wishZ * MOVE_SPEED, maxDeltaV);
+    }
 
     const prevX = this.state.x;
     const prevZ = this.state.z;

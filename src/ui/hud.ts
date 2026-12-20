@@ -9,11 +9,13 @@ const RADAR_WORLD_SPAN = 108;
 
 const MODAL_KEYBINDS: ReadonlyArray<readonly [string, string]> = [
   ['[WASD / ARROWS]', 'ROAM CITY'],
+  ['[SHIFT]', 'CYBER DASH'],
   ['[SPACE]', 'JUMP / DOUBLE BOOST'],
-  ['[DRAG]', 'ORBIT CAMERA'],
-  ['[SCROLL]', 'ZOOM'],
+  ['[DRAG / SCROLL]', 'ORBIT / ZOOM'],
   ['[CLICK FLOOR]', 'WALK'],
-  ['[E / CLICK]', 'INSPECT EXHIBIT'],
+  ['[CLICK SCREEN]', 'HACK BILLBOARD'],
+  ['[E / CLICK]', 'USE KIOSK / INSPECT'],
+  ['[N]', 'ATMOSPHERE MOOD'],
   ['[00–05]', 'FAST TRAVEL'],
   ['[M]', 'SFX'],
   ['[ESC]', 'CLOSE'],
@@ -21,10 +23,11 @@ const MODAL_KEYBINDS: ReadonlyArray<readonly [string, string]> = [
 
 const LEGEND_ITEMS: ReadonlyArray<readonly [string, string]> = [
   ['[WASD]', 'MOVE'],
+  ['[SHIFT]', 'DASH'],
   ['[SPACE]', 'JUMP'],
-  ['[DRAG]', 'ORBIT'],
-  ['[CLICK]', 'WALK'],
-  ['[E]', 'INTERACT'],
+  ['[CLICK SCREEN]', 'HACK'],
+  ['[N]', 'MOOD'],
+  ['[E]', 'USE'],
 ];
 
 /**
@@ -43,6 +46,10 @@ export class HudController {
 
   private readonly sfxBtn: HTMLButtonElement;
   private readonly qualityBtn: HTMLButtonElement;
+  private readonly moodBtn: HTMLButtonElement;
+  private readonly shardPillEl: HTMLDivElement;
+  private readonly shardValueEl: HTMLSpanElement;
+  private readonly statusToastEl: HTMLDivElement;
   private readonly helpBtn: HTMLButtonElement;
 
   private readonly bottomCenterEl: HTMLDivElement;
@@ -86,7 +93,15 @@ export class HudController {
     this.sectorSubEl = createEl('span', 'sector-badge__sub');
     sectorPanel.append(this.sectorTitleEl, this.sectorSubEl);
 
-    identityRow.append(identityPanel, sectorPanel);
+    this.shardPillEl = createEl('div', 'cyber-panel shard-pill');
+    this.shardPillEl.dataset.role = 'shard-counter';
+    this.shardValueEl = createEl('span', 'shard-pill__value', '0 / 8');
+    this.shardPillEl.append(
+      createEl('span', 'shard-pill__label', 'SHARDS'),
+      this.shardValueEl,
+    );
+
+    identityRow.append(identityPanel, sectorPanel, this.shardPillEl);
 
     const sectorNav = createEl('nav', 'sector-bar');
     sectorNav.setAttribute('aria-label', 'Sector quick-jump');
@@ -129,6 +144,14 @@ export class HudController {
       this.engine.setQuality(next);
     });
 
+    this.moodBtn = createEl('button', 'hud-btn', 'NOIR');
+    this.moodBtn.type = 'button';
+    this.moodBtn.dataset.action = 'cycle-mood';
+    this.moodBtn.setAttribute('aria-label', 'Switch atmosphere mood');
+    this.moodBtn.addEventListener('click', () => {
+      this.engine.cycleAtmosphereMood?.();
+    });
+
     this.helpBtn = createEl('button', 'hud-btn hud-btn--icon', '?');
     this.helpBtn.type = 'button';
     this.helpBtn.dataset.action = 'toggle-help';
@@ -137,7 +160,7 @@ export class HudController {
       this.engine.toggleControlsHelp();
     });
 
-    topRight.append(this.sfxBtn, this.qualityBtn, this.helpBtn);
+    topRight.append(this.moodBtn, this.sfxBtn, this.qualityBtn, this.helpBtn);
     topBar.append(topLeft, topRight);
 
     this.bottomCenterEl = createEl('div', 'hud-bottom-center');
@@ -172,7 +195,12 @@ export class HudController {
     this.radarCtx = this.radarCanvas.getContext?.('2d') ?? null;
     this.radarEl.append(this.radarCanvas, radarLabel);
 
-    this.shellEl.append(topBar, this.bottomCenterEl, this.radarEl);
+    this.statusToastEl = createEl('div', 'hud-toast');
+    this.statusToastEl.dataset.role = 'hud-toast';
+    this.statusToastEl.setAttribute('role', 'status');
+    this.statusToastEl.setAttribute('aria-live', 'polite');
+
+    this.shellEl.append(topBar, this.statusToastEl, this.bottomCenterEl, this.radarEl);
     this.mountEl.appendChild(this.shellEl);
 
     this.setupLegendAutoDim();
@@ -240,6 +268,30 @@ export class HudController {
     this.helpBtn.setAttribute('aria-expanded', String(snapshot.showControlsHelp));
     this.helpBtn.classList.toggle('is-active', snapshot.showControlsHelp);
 
+    if (snapshot.atmosphereMood) {
+      this.moodBtn.hidden = false;
+      this.moodBtn.textContent = `ATMOS: ${snapshot.atmosphereMood.toUpperCase()}`;
+    } else {
+      this.moodBtn.hidden = true;
+    }
+
+    if ((snapshot.shardsTotal ?? 0) > 0) {
+      this.shardPillEl.hidden = false;
+      const got = snapshot.shardsCollected ?? 0;
+      const tot = snapshot.shardsTotal ?? 0;
+      this.shardValueEl.textContent = `${got} / ${tot}`;
+      this.shardPillEl.classList.toggle('is-complete', got >= tot && tot > 0);
+    } else {
+      this.shardPillEl.hidden = true;
+    }
+
+    if (snapshot.statusMessage) {
+      this.statusToastEl.textContent = snapshot.statusMessage;
+      this.statusToastEl.classList.add('is-visible');
+    } else {
+      this.statusToastEl.classList.remove('is-visible');
+    }
+
     this.renderContextualPrompt(snapshot, room.title);
     this.legendEl.classList.toggle(
       'is-hidden',
@@ -262,6 +314,8 @@ export class HudController {
     if (!snapshot.inspecting) {
       if (snapshot.nearPortal) {
         promptLabel = `[E] JACK IN // ${snapshot.nearPortal.label}`;
+      } else if (snapshot.nearKiosk) {
+        promptLabel = `[E] USE // ${snapshot.nearKiosk.label}`;
       } else if (snapshot.nearInspect) {
         const inspectTitle = snapshot.nearInspectRoom
           ? PORTFOLIO_CONFIG.rooms[snapshot.nearInspectRoom].title

@@ -22,7 +22,7 @@ import {
   type PlayerState,
 } from './playerController';
 import { RoomTransitionController } from './roomFlow';
-import { OpenWorldCity } from '../world/OpenWorldCity';
+import { OpenWorldCity, type AtmosphereMood } from '../world/OpenWorldCity';
 import { detectActiveDistrict } from './cityLayout';
 import { WarpGlitchShader } from './shaders';
 
@@ -33,10 +33,15 @@ export interface WorldSnapshot {
   nearPortal: TriggerZone<RoomId> | null;
   nearInspect: boolean;
   nearInspectRoom?: RoomId | null;
+  nearKiosk?: { id: string; label: string } | null;
   inspecting: boolean;
   sfxEnabled: boolean;
   quality: QualityMode;
   showControlsHelp: boolean;
+  atmosphereMood?: AtmosphereMood;
+  shardsCollected?: number;
+  shardsTotal?: number;
+  statusMessage?: string | null;
 }
 
 export interface CyberPortfolioDebugApi {
@@ -190,7 +195,7 @@ function createDefaultRenderPipeline(
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 1.06;
 
   const domEl = renderer.domElement;
   domEl.style.display = 'block';
@@ -203,9 +208,9 @@ function createDefaultRenderPipeline(
   const renderPass = new RenderPass(scene, camera);
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(width, height),
-    0.52,
-    0.4,
-    0.78,
+    0.34,
+    0.34,
+    0.84,
   );
   const outputPass = new OutputPass();
   const warpPass = new ShaderPass(WarpGlitchShader);
@@ -225,14 +230,14 @@ function createDefaultRenderPipeline(
 
     if (mode === 'high') {
       bloomPass.enabled = true;
-      bloomPass.strength = 0.52;
-      bloomPass.radius = 0.4;
-      bloomPass.threshold = 0.78;
+      bloomPass.strength = 0.34;
+      bloomPass.radius = 0.34;
+      bloomPass.threshold = 0.84;
     } else {
       bloomPass.enabled = true;
-      bloomPass.strength = 0.24;
-      bloomPass.radius = 0.24;
-      bloomPass.threshold = 0.84;
+      bloomPass.strength = 0.16;
+      bloomPass.radius = 0.2;
+      bloomPass.threshold = 0.88;
     }
   };
 
@@ -350,6 +355,7 @@ function cloneSnapshot(snapshot: WorldSnapshot): WorldSnapshot {
   return {
     ...snapshot,
     nearPortal: snapshot.nearPortal ? { ...snapshot.nearPortal } : null,
+    nearKiosk: snapshot.nearKiosk ? { ...snapshot.nearKiosk } : null,
   };
 }
 
@@ -388,6 +394,10 @@ export class WorldEngine {
   private nearPortal: TriggerZone<RoomId> | null = null;
   private nearInspect = false;
   private nearInspectRoom: RoomId | null = null;
+  private nearKiosk: { id: string; label: string } | null = null;
+  private statusMessage: string | null = null;
+  private statusTimer = 0;
+  private propBumpCooldown = 0;
   private inspecting = false;
   private showControlsHelp = false;
   private lastEmittedSnapshot: WorldSnapshot | null = null;
@@ -522,6 +532,42 @@ export class WorldEngine {
     this.player.triggerJump();
   }
 
+  public triggerDash(): void {
+    if (
+      this.disposed ||
+      this.inspecting ||
+      this.showControlsHelp ||
+      this.transition.isTransitioning()
+    ) {
+      return;
+    }
+    if (this.player.triggerDash(this.cameraRig.getYaw())) {
+      this.audio.playDash?.();
+      this.cameraRig.triggerFovKick(7.5);
+      this.aberrationPulse = Math.max(this.aberrationPulse, 0.85);
+      this.mascot.spawnLandingRing(this.player.state.x, this.player.state.z, '#ff9c42');
+    }
+  }
+
+  public cycleAtmosphereMood(): void {
+    if (this.disposed || !this.openWorld) {
+      return;
+    }
+    const order: AtmosphereMood[] = ['noir', 'akira', 'ghost'];
+    const current = this.openWorld.getAtmosphereMood();
+    const next = order[(order.indexOf(current) + 1) % order.length];
+    this.openWorld.setAtmosphereMood(next);
+    this.audio.playClick();
+    this.setStatusMessage(`ATMOS // ${next.toUpperCase()} GRADE`);
+    this.emitSnapshot();
+  }
+
+  private setStatusMessage(msg: string, duration = 2.6): void {
+    this.statusMessage = msg;
+    this.statusTimer = duration;
+    this.emitSnapshot();
+  }
+
   public triggerInteract(): void {
     if (
       this.disposed ||
@@ -533,6 +579,17 @@ export class WorldEngine {
     }
     if (this.nearPortal) {
       this.requestRoomChange(this.nearPortal.kind, false);
+      return;
+    }
+    if (this.nearKiosk && this.openWorld) {
+      const label = this.openWorld.triggerKiosk(this.nearKiosk.id);
+      if (label) {
+        this.player.refillDash();
+        this.audio.playVending?.();
+        this.cameraRig.triggerFovKick(3.2);
+        this.mascot.spawnLandingRing(this.player.state.x, this.player.state.z, '#ff9c42');
+        this.setStatusMessage(`${label} // DASH RECHARGED`);
+      }
       return;
     }
     if (this.nearInspect) {
@@ -628,15 +685,21 @@ export class WorldEngine {
   }
 
   public getSnapshot(): WorldSnapshot {
+    const shards = this.openWorld?.getShardProgress();
     return cloneSnapshot({
       roomId: this.roomId,
       nearPortal: this.nearPortal,
       nearInspect: this.nearInspect,
       nearInspectRoom: this.nearInspectRoom,
+      nearKiosk: this.nearKiosk,
       inspecting: this.inspecting,
       sfxEnabled: this.audio.isEnabled(),
       quality: this.quality,
       showControlsHelp: this.showControlsHelp,
+      atmosphereMood: this.openWorld?.getAtmosphereMood(),
+      shardsCollected: shards?.collected,
+      shardsTotal: shards?.total,
+      statusMessage: this.statusMessage,
     });
   }
 
@@ -843,11 +906,46 @@ export class WorldEngine {
     }
 
     this.aberrationPulse = Math.max(0, this.aberrationPulse - dt * 3.2);
+    this.propBumpCooldown = Math.max(0, this.propBumpCooldown - dt);
+    if (this.statusTimer > 0) {
+      this.statusTimer = Math.max(0, this.statusTimer - dt);
+      if (this.statusTimer === 0 && this.statusMessage !== null) {
+        this.statusMessage = null;
+        this.emitSnapshot();
+      }
+    }
 
     this.mascot.update(dt, this.elapsed, this.player.state);
     this.reticle.update(this.elapsed, this.player.state.waypoint);
     if (this.openWorld) {
-      this.openWorld.update(dt, this.elapsed, this.player.state, this.quality, this.nearInspectRoom);
+      const propEvents = this.openWorld.update(
+        dt,
+        this.elapsed,
+        this.player.state,
+        this.quality,
+        this.nearInspectRoom,
+        this.player.isDashing(),
+      );
+      if (propEvents.collectedShardCount !== null) {
+        this.audio.playCollectShard?.(propEvents.collectedShardCount);
+        this.aberrationPulse = Math.max(this.aberrationPulse, 0.7);
+        this.cameraRig.triggerFovKick(4.5);
+        this.mascot.spawnLandingRing(this.player.state.x, this.player.state.z, '#2ee6ff');
+        const total = this.openWorld.getShardProgress().total;
+        this.setStatusMessage(
+          propEvents.overdriveUnlocked
+            ? `CITY OVERDRIVE // ALL ${total}/${total} SHARDS SYNCED`
+            : `DATA SHARD ${propEvents.collectedShardCount}/${total} ACQUIRED`,
+          propEvents.overdriveUnlocked ? 4.2 : 2.6,
+        );
+      }
+      if (propEvents.bumpedProp && this.propBumpCooldown <= 0) {
+        this.propBumpCooldown = 0.14;
+        this.audio.playPropBump?.();
+      }
+      if (propEvents.steamTriggered) {
+        this.audio.playSteam?.();
+      }
     } else {
       this.currentRoom?.update(dt, this.elapsed, this.player.state, this.quality);
     }
@@ -882,6 +980,7 @@ export class WorldEngine {
     if (events.jumpPadTriggered) {
       this.mascot.spawnLandingRing(x, z, '#10f5c4');
       this.aberrationPulse = Math.max(this.aberrationPulse, 1.0);
+      this.cameraRig.triggerFovKick(6.0);
     }
     if (events.landedImpact > 0) {
       this.mascot.spawnLandingRing(x, z, '#00f0ff');
@@ -903,6 +1002,8 @@ export class WorldEngine {
       const nearZone = findNearestTrigger(px, pz, this.openWorld.inspectZones);
       const nearInspectNow = nearZone !== null;
       const nearInspectRoomNow = nearZone ? nearZone.kind : null;
+      const kioskZone = findNearestTrigger(px, pz, this.openWorld.getKioskZones());
+      const nearKioskNow = kioskZone ? { id: kioskZone.id, label: kioskZone.label } : null;
 
       if (this.pendingAction) {
         if (this.pendingAction.kind === 'inspect' && nearZone && !this.inspecting) {
@@ -921,12 +1022,14 @@ export class WorldEngine {
       if (
         this.roomId !== nextDistrict ||
         this.nearInspect !== nearInspectNow ||
-        this.nearInspectRoom !== nearInspectRoomNow
+        this.nearInspectRoom !== nearInspectRoomNow ||
+        (this.nearKiosk?.id ?? null) !== (nearKioskNow?.id ?? null)
       ) {
         this.roomId = nextDistrict;
         this.nearPortal = null;
         this.nearInspect = nearInspectNow;
         this.nearInspectRoom = nearInspectRoomNow;
+        this.nearKiosk = nearKioskNow;
         this.emitSnapshot();
       }
       return;
@@ -1185,6 +1288,16 @@ export class WorldEngine {
         return;
       }
 
+      if ((event.code === 'ShiftLeft' || event.code === 'ShiftRight') && !event.repeat) {
+        this.triggerDash();
+        return;
+      }
+
+      if (event.code === 'KeyN' && !event.repeat) {
+        this.cycleAtmosphereMood();
+        return;
+      }
+
       const keyToken = DIRECTIONAL_KEY_CODES.has(event.code)
         ? event.code
         : event.key;
@@ -1339,6 +1452,36 @@ export class WorldEngine {
           }
         }
 
+        if (hitData.interactKind === 'billboard' && this.openWorld) {
+          const bbId = String(hitData.billboardId ?? '');
+          const next = this.openWorld.cycleBillboard(bbId);
+          if (next) {
+            this.audio.playHackScreen?.();
+            this.aberrationPulse = Math.max(this.aberrationPulse, 0.72);
+            this.setStatusMessage(`FEED HIJACKED // ${next.label}`);
+            return;
+          }
+        }
+
+        if (hitData.interactKind === 'kiosk' && this.openWorld) {
+          const kioskId = String(hitData.kioskId ?? '');
+          const label = this.openWorld.triggerKiosk(kioskId);
+          if (label) {
+            this.player.refillDash();
+            this.audio.playVending?.();
+            this.cameraRig.triggerFovKick(3.2);
+            this.mascot.spawnLandingRing(hit.point.x, hit.point.z, '#ff9c42');
+            this.setStatusMessage(`${label} // DASH RECHARGED`);
+            return;
+          }
+        }
+
+        if (hitData.interactKind === 'steam' && this.openWorld) {
+          if (this.openWorld.triggerSteamNear(hit.point.x, hit.point.z)) {
+            this.audio.playSteam?.();
+          }
+        }
+
         if (hitData.walkableFloor === true) {
           const clamped = clampPointToBounds(
             hit.point.x,
@@ -1439,10 +1582,15 @@ export class WorldEngine {
       (prev.nearPortal?.id ?? null) === (next.nearPortal?.id ?? null) &&
       prev.nearInspect === next.nearInspect &&
       (prev.nearInspectRoom ?? null) === (next.nearInspectRoom ?? null) &&
+      (prev.nearKiosk?.id ?? null) === (next.nearKiosk?.id ?? null) &&
       prev.inspecting === next.inspecting &&
       prev.sfxEnabled === next.sfxEnabled &&
       prev.quality === next.quality &&
-      prev.showControlsHelp === next.showControlsHelp
+      prev.showControlsHelp === next.showControlsHelp &&
+      prev.atmosphereMood === next.atmosphereMood &&
+      prev.shardsCollected === next.shardsCollected &&
+      prev.shardsTotal === next.shardsTotal &&
+      prev.statusMessage === next.statusMessage
     ) {
       return;
     }

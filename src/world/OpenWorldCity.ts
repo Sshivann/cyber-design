@@ -4,6 +4,11 @@ import {
   createCyberCityArchitecture,
   type CyberArchitectureHandle,
 } from './cyberArchitecture';
+import {
+  createCyberStreetProps,
+  type StreetKioskZone,
+  type StreetPropsHandle,
+} from './streetProps';
 import { createVideoBillboard, type VideoBillboardHandle } from '../engine/billboards';
 import { DISTRICT_LAYOUTS, OPEN_WORLD_BOUNDS } from '../engine/cityLayout';
 import type {
@@ -68,8 +73,63 @@ interface SpringCrate {
   radius: number;
 }
 
+export type AtmosphereMood = 'noir' | 'akira' | 'ghost';
+
+const ATMOSPHERE_PRESETS: Record<
+  AtmosphereMood,
+  {
+    bg: string;
+    fogDensity: number;
+    hemiSky: string;
+    hemiGround: string;
+    keyColor: string;
+    rimColor: string;
+    floorPrimary: string;
+    floorSecondary: string;
+    floorWarm: string;
+  }
+> = {
+  noir: {
+    bg: '#080c12',
+    fogDensity: 0.0112,
+    hemiSky: '#4e6782',
+    hemiGround: '#1b110d',
+    keyColor: '#9fc5e8',
+    rimColor: '#ff7b3b',
+    floorPrimary: '#ff2b4a',
+    floorSecondary: '#2ee6ff',
+    floorWarm: '#ff9c42',
+  },
+  akira: {
+    bg: '#0e0709',
+    fogDensity: 0.0118,
+    hemiSky: '#7d3b46',
+    hemiGround: '#1c0c08',
+    keyColor: '#ff9e78',
+    rimColor: '#ff2a55',
+    floorPrimary: '#ff2a55',
+    floorSecondary: '#ff9c42',
+    floorWarm: '#fcee0a',
+  },
+  ghost: {
+    bg: '#050c0f',
+    fogDensity: 0.0112,
+    hemiSky: '#3b6d75',
+    hemiGround: '#0a1414',
+    keyColor: '#95f0e0',
+    rimColor: '#3be8b0',
+    floorPrimary: '#10f5c4',
+    floorSecondary: '#2ee6ff',
+    floorWarm: '#9be7ff',
+  },
+};
+
 interface DroneHandle {
   group: THREE.Group;
+  cone: THREE.Mesh;
+  coneMat: THREE.MeshBasicMaterial;
+  eyeMat: THREE.MeshBasicMaterial;
+  accent: string;
   orbitA: number;
   orbitB: number;
   baseY: number;
@@ -220,8 +280,16 @@ export class OpenWorldCity {
   private floorMat: THREE.ShaderMaterial | null = null;
   private skyline: SkylineHandle | null = null;
   private architecture: CyberArchitectureHandle | null = null;
+  private streetProps: StreetPropsHandle | null = null;
   private rain: CyberRainHandle | null = null;
   private billboards: VideoBillboardHandle[] = [];
+  private billboardById = new Map<string, VideoBillboardHandle>();
+  private mood: AtmosphereMood = 'noir';
+  private hemiLight: THREE.HemisphereLight | null = null;
+  private keyLight: THREE.DirectionalLight | null = null;
+  private rimLight: THREE.DirectionalLight | null = null;
+  private overdriveActive = false;
+  private overdriveTimer = 0;
   private jumpPadHandles: JumpPadHandle[] = [];
   private pedestals = new Map<RoomId, InspectPedestalHandle>();
   private arches: StreetArchHandle[] = [];
@@ -344,6 +412,61 @@ export class OpenWorldCity {
     return this.root;
   }
 
+  public getKioskZones(): StreetKioskZone[] {
+    return this.streetProps?.kioskZones ?? [];
+  }
+
+  public getShardProgress(): { collected: number; total: number } {
+    return {
+      collected: this.streetProps?.getCollectedCount() ?? 0,
+      total: this.streetProps?.shardTotal ?? 0,
+    };
+  }
+
+  public getAtmosphereMood(): AtmosphereMood {
+    return this.mood;
+  }
+
+  public setAtmosphereMood(mood: AtmosphereMood): void {
+    this.mood = mood;
+    const p = ATMOSPHERE_PRESETS[mood];
+    if (this.scene) {
+      this.scene.background = new THREE.Color(p.bg);
+      this.scene.fog = new THREE.FogExp2(p.bg, p.fogDensity);
+    }
+    if (this.hemiLight) {
+      this.hemiLight.color.set(p.hemiSky);
+      this.hemiLight.groundColor.set(p.hemiGround);
+    }
+    if (this.keyLight) {
+      this.keyLight.color.set(p.keyColor);
+    }
+    if (this.rimLight) {
+      this.rimLight.color.set(p.rimColor);
+    }
+    if (this.floorMat) {
+      this.floorMat.uniforms.uPrimary.value.set(p.floorPrimary);
+      this.floorMat.uniforms.uSecondary.value.set(p.floorSecondary);
+      this.floorMat.uniforms.uWarmAccent.value.set(p.floorWarm);
+    }
+  }
+
+  public cycleBillboard(billboardId: string): { label: string; videoUrl: string } | null {
+    const handle = this.billboardById.get(billboardId);
+    if (!handle) {
+      return null;
+    }
+    return handle.cycleChannel();
+  }
+
+  public triggerKiosk(id: string): string | null {
+    return this.streetProps?.triggerKiosk(id) ?? null;
+  }
+
+  public triggerSteamNear(x: number, z: number): boolean {
+    return this.streetProps?.triggerSteamNear(x, z) ?? false;
+  }
+
   public build(scene: THREE.Scene, quality: QualityMode): void {
     if (this.built) {
       return;
@@ -353,8 +476,9 @@ export class OpenWorldCity {
     this.prevBackground = scene.background;
     this.prevFog = scene.fog;
 
-    scene.background = new THREE.Color('#04060d');
-    scene.fog = new THREE.FogExp2('#04060d', 0.0115);
+    const p = ATMOSPHERE_PRESETS[this.mood];
+    scene.background = new THREE.Color(p.bg);
+    scene.fog = new THREE.FogExp2(p.bg, p.fogDensity);
 
     this.root.name = 'OpenWorldCyberCity';
     this.colliders.length = 0;
@@ -374,6 +498,10 @@ export class OpenWorldCity {
     this.buildSignalDistrict();
     this.buildStreetPropsAndLamps();
 
+    this.streetProps = createCyberStreetProps();
+    this.root.add(this.streetProps.group);
+    this.colliders.push(...this.streetProps.colliders);
+
     scene.add(this.root);
   }
 
@@ -383,9 +511,20 @@ export class OpenWorldCity {
     player: PlayerState,
     quality: QualityMode,
     nearInspectRoom: RoomId | null,
-  ): void {
+    dashing = false,
+  ): {
+    collectedShardCount: number | null;
+    bumpedProp: boolean;
+    steamTriggered: boolean;
+    overdriveUnlocked: boolean;
+  } {
     if (!this.built) {
-      return;
+      return {
+        collectedShardCount: null,
+        bumpedProp: false,
+        steamTriggered: false,
+        overdriveUnlocked: false,
+      };
     }
     const safeDt = Math.min(Math.max(dt, 0), 0.1);
 
@@ -416,17 +555,49 @@ export class OpenWorldCity {
       ped.update(safeDt, elapsed, nearInspectRoom === id ? 1 : 0);
     }
 
-    // Pulse arches mildly
-    for (let i = 0; i < this.arches.length; i += 1) {
-      this.arches[i].neonMat.emissiveIntensity = 1.25 + 0.3 * Math.sin(elapsed * 2.2 + i * 1.1);
+    const propEvents = this.streetProps
+      ? this.streetProps.update(
+          safeDt,
+          elapsed,
+          player.x,
+          player.y,
+          player.z,
+          player.vx,
+          player.vz,
+          dashing,
+        )
+      : { collectedShardCount: null, bumpedProp: false, steamTriggered: false };
+
+    let overdriveUnlocked = false;
+    if (
+      propEvents.collectedShardCount !== null &&
+      this.streetProps &&
+      propEvents.collectedShardCount >= this.streetProps.shardTotal &&
+      !this.overdriveActive
+    ) {
+      this.overdriveActive = true;
+      this.overdriveTimer = 10.0;
+      overdriveUnlocked = true;
+    }
+    if (this.overdriveTimer > 0) {
+      this.overdriveTimer = Math.max(0, this.overdriveTimer - safeDt);
     }
 
-    this.updateNexus(elapsed);
+    // Subtle breathing on arches (surges during city overdrive)
+    const archSurge = this.overdriveTimer > 0 ? 0.85 * Math.sin(elapsed * 8) : 0;
+    for (let i = 0; i < this.arches.length; i += 1) {
+      this.arches[i].neonMat.emissiveIntensity =
+        0.95 + 0.22 * Math.sin(elapsed * 2.0 + i * 1.1) + archSurge;
+    }
+
+    this.updateNexus(elapsed, player.x, player.z);
     this.updateAkira(elapsed);
     this.updateKatana(safeDt, elapsed);
     this.updateVortex(safeDt, elapsed, player, quality);
     this.updateCyberfix(safeDt, elapsed, player);
     this.updateSignal(elapsed);
+
+    return { ...propEvents, overdriveUnlocked };
   }
 
   public dispose(): void {
@@ -439,6 +610,7 @@ export class OpenWorldCity {
       bb.dispose();
     }
     this.billboards = [];
+    this.billboardById.clear();
 
     disposeObject3D(this.root);
     this.root.clear();
@@ -454,6 +626,12 @@ export class OpenWorldCity {
     this.floorMat = null;
     this.skyline = null;
     this.architecture = null;
+    this.streetProps = null;
+    this.hemiLight = null;
+    this.keyLight = null;
+    this.rimLight = null;
+    this.overdriveActive = false;
+    this.overdriveTimer = 0;
     this.rain = null;
     this.jumpPadHandles = [];
     this.pedestals.clear();
@@ -484,35 +662,38 @@ export class OpenWorldCity {
   }
 
   private buildLighting(): void {
-    const hemi = new THREE.HemisphereLight('#5c72c4', '#160918', 1.15);
-    this.root.add(hemi);
+    const p = ATMOSPHERE_PRESETS[this.mood];
+    this.hemiLight = new THREE.HemisphereLight(p.hemiSky, p.hemiGround, 0.92);
+    this.root.add(this.hemiLight);
 
-    const key = new THREE.DirectionalLight('#c4e5ff', 1.2);
-    key.position.set(18, 42, 26);
-    this.root.add(key);
+    this.keyLight = new THREE.DirectionalLight(p.keyColor, 1.05);
+    this.keyLight.position.set(18, 42, 26);
+    this.root.add(this.keyLight);
 
-    const rim = new THREE.DirectionalLight('#ff2a55', 0.95);
-    rim.position.set(-28, 22, -32);
-    this.root.add(rim);
+    this.rimLight = new THREE.DirectionalLight(p.rimColor, 0.85);
+    this.rimLight.position.set(-28, 22, -32);
+    this.root.add(this.rimLight);
 
-    // Distinct local neon fills per district
+    // Grounded district bounce pools (warm sodium + targeted district hues)
     const fills: Array<[number, number, number, string, number, number]> = [
-      [0, 5.5, 0, '#00f0ff', 2.4, 28],
-      [-34, 5.5, 0, '#ff2a55', 3.0, 26],
-      [0, 6.5, -34, '#00f0ff', 2.8, 28],
-      [34, 5.5, 0, '#a855f7', 3.0, 26],
-      [-26, 5.2, 30, '#10f5c4', 2.8, 24],
-      [26, 5.2, 30, '#ff7b54', 2.8, 24],
+      [0, 5.5, 0, '#ff9c42', 1.8, 24],
+      [-34, 5.5, 0, '#ff2b4a', 2.4, 24],
+      [0, 6.5, -34, '#2ee6ff', 2.2, 24],
+      [34, 5.5, 0, '#a855f7', 2.4, 24],
+      [-26, 5.2, 30, '#10f5c4', 2.1, 22],
+      [26, 5.2, 30, '#ff7b54', 2.2, 22],
     ];
     for (const [x, y, z, color, intensity, distance] of fills) {
-      const pt = new THREE.PointLight(color, intensity, distance, 1.5);
+      const pt = new THREE.PointLight(color, intensity, distance, 1.6);
       pt.position.set(x, y, z);
       this.root.add(pt);
     }
   }
 
   private buildFloorAndRoads(): void {
-    this.floorMat = createNeonGridFloorMaterial('#ff2a55', '#00f0ff');
+    const p = ATMOSPHERE_PRESETS[this.mood];
+    this.floorMat = createNeonGridFloorMaterial(p.floorPrimary, p.floorSecondary);
+    this.floorMat.uniforms.uWarmAccent.value.set(p.floorWarm);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(148, 148), this.floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = 0;
@@ -520,7 +701,7 @@ export class OpenWorldCity {
     floor.userData.walkableFloor = true;
     this.root.add(floor);
 
-    // Connecting glowing avenues from Nexus center to all 5 districts
+    // Rain-slicked Tokyo asphalt avenues with subtle painted lane dashes & curb reflectors
     const avenues: Array<{
       x1: number;
       z1: number;
@@ -529,17 +710,30 @@ export class OpenWorldCity {
       width: number;
       accent: string;
     }> = [
-      { x1: 0, z1: -6, x2: 0, z2: -28, width: 7.2, accent: '#00f0ff' },
-      { x1: -6, z1: 0, x2: -28, z2: 0, width: 7.2, accent: '#ff2a55' },
-      { x1: 6, z1: 0, x2: 28, z2: 0, width: 7.2, accent: '#a855f7' },
-      { x1: -4.2, z1: 5.0, x2: -21.5, z2: 25.0, width: 6.4, accent: '#10f5c4' },
-      { x1: 4.2, z1: 5.0, x2: 21.5, z2: 25.0, width: 6.4, accent: '#ff7b54' },
+      { x1: 0, z1: -6, x2: 0, z2: -28, width: 7.4, accent: '#ff9c42' },
+      { x1: -6, z1: 0, x2: -28, z2: 0, width: 7.4, accent: '#ff3b5c' },
+      { x1: 6, z1: 0, x2: 28, z2: 0, width: 7.4, accent: '#2ee6ff' },
+      { x1: -4.2, z1: 5.0, x2: -21.5, z2: 25.0, width: 6.4, accent: '#ff9c42' },
+      { x1: 4.2, z1: 5.0, x2: 21.5, z2: 25.0, width: 6.4, accent: '#ff9c42' },
     ];
 
     const asphaltMat = new THREE.MeshStandardMaterial({
-      color: '#080b14',
+      color: '#0b0e14',
       roughness: 0.28,
-      metalness: 0.55,
+      metalness: 0.32,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+    const lanePaintMat = new THREE.MeshBasicMaterial({
+      color: '#cfd6de',
+      transparent: true,
+      opacity: 0.42,
+    });
+    const curbSteelMat = new THREE.MeshStandardMaterial({
+      color: '#1b2029',
+      roughness: 0.72,
+      metalness: 0.25,
     });
 
     for (const ave of avenues) {
@@ -551,7 +745,7 @@ export class OpenWorldCity {
       const midZ = (ave.z1 + ave.z2) * 0.5;
 
       const roadGroup = new THREE.Group();
-      roadGroup.position.set(midX, 0.012, midZ);
+      roadGroup.position.set(midX, 0.01, midZ);
       roadGroup.rotation.y = yaw;
 
       const deck = new THREE.Mesh(new THREE.PlaneGeometry(ave.width, len), asphaltMat);
@@ -559,28 +753,37 @@ export class OpenWorldCity {
       deck.userData.walkableFloor = true;
       roadGroup.add(deck);
 
-      const stripMat = new THREE.MeshBasicMaterial({
+      // Subtle concrete shoulder curbs + spaced cat's-eye reflector studs
+      const studMat = new THREE.MeshBasicMaterial({
         color: ave.accent,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.78,
       });
-
-      // Side curb neon lines
+      const studCount = Math.max(4, Math.floor(len / 4.2));
       for (const sx of [-1, 1] as const) {
-        const curb = new THREE.Mesh(new THREE.PlaneGeometry(0.18, len), stripMat);
+        const curb = new THREE.Mesh(new THREE.PlaneGeometry(0.28, len), curbSteelMat);
         curb.rotation.x = -Math.PI / 2;
-        curb.position.set(sx * (ave.width * 0.5 - 0.16), 0.008, 0);
+        curb.position.set(sx * (ave.width * 0.5 - 0.14), 0.006, 0);
         curb.userData.walkableFloor = true;
         roadGroup.add(curb);
+
+        for (let i = 0; i < studCount; i += 1) {
+          const t = (i + 0.5) / studCount - 0.5;
+          const stud = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.34), studMat);
+          stud.rotation.x = -Math.PI / 2;
+          stud.position.set(sx * (ave.width * 0.5 - 0.24), 0.011, t * len);
+          stud.userData.walkableFloor = true;
+          roadGroup.add(stud);
+        }
       }
 
-      // Dashed center guide strip
-      const dashCount = Math.max(3, Math.floor(len / 3.2));
+      // Worn painted white dashed center divider
+      const dashCount = Math.max(3, Math.floor(len / 3.4));
       for (let i = 0; i < dashCount; i += 1) {
         const t = (i + 0.5) / dashCount - 0.5;
-        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.35), stripMat);
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 1.3), lanePaintMat);
         dash.rotation.x = -Math.PI / 2;
-        dash.position.set(0, 0.01, t * len);
+        dash.position.set(0, 0.009, t * len);
         dash.userData.walkableFloor = true;
         roadGroup.add(dash);
       }
@@ -588,17 +791,32 @@ export class OpenWorldCity {
       this.root.add(roadGroup);
     }
 
-    // Central plaza neon ring pad
-    const plazaRingMat = new THREE.MeshBasicMaterial({
-      color: '#00f0ff',
-      transparent: true,
-      opacity: 0.72,
-    });
-    const plazaRing = new THREE.Mesh(new THREE.RingGeometry(11.4, 11.75, 48), plazaRingMat);
+    // Recessed brushed-steel plaza ring with slim amber inset (no loud neon ring)
+    const plazaRing = new THREE.Mesh(
+      new THREE.RingGeometry(11.35, 11.7, 56),
+      new THREE.MeshStandardMaterial({
+        color: '#20262f',
+        roughness: 0.45,
+        metalness: 0.72,
+      }),
+    );
     plazaRing.rotation.x = -Math.PI / 2;
-    plazaRing.position.y = 0.018;
+    plazaRing.position.y = 0.014;
     plazaRing.userData.walkableFloor = true;
     this.root.add(plazaRing);
+
+    const plazaInset = new THREE.Mesh(
+      new THREE.RingGeometry(11.49, 11.55, 56),
+      new THREE.MeshBasicMaterial({
+        color: '#ff9c42',
+        transparent: true,
+        opacity: 0.42,
+      }),
+    );
+    plazaInset.rotation.x = -Math.PI / 2;
+    plazaInset.position.y = 0.018;
+    plazaInset.userData.walkableFloor = true;
+    this.root.add(plazaInset);
   }
 
   private buildPerimeterAndSkyline(quality: QualityMode): void {
@@ -711,6 +929,7 @@ export class OpenWorldCity {
     PORTFOLIO_CONFIG.billboards.forEach((cfg, idx) => {
       const handle = createVideoBillboard(cfg, idx * 0.73);
       this.billboards.push(handle);
+      this.billboardById.set(cfg.id, handle);
       this.root.add(handle.group);
 
       // Grounded mast colliders in world coordinates
@@ -728,74 +947,94 @@ export class OpenWorldCity {
   }
 
   private buildNexusPlaza(): void {
-    // Central pulsing holographic reactor spire
+    // Brutalist dark-steel transit pylon & slender kinetic gyro core
     const baseMat = new THREE.MeshStandardMaterial({
-      color: '#111524',
-      roughness: 0.35,
-      metalness: 0.78,
+      color: '#161b23',
+      roughness: 0.42,
+      metalness: 0.76,
     });
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.9, 1.1, 8), baseMat);
-    base.position.y = 0.55;
-    this.root.add(base);
-    this.colliders.push({ kind: 'circle', x: 0, z: 0, radius: 1.75 });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: '#ff9c42',
+      emissive: '#ff9c42',
+      emissiveIntensity: 0.85,
+      roughness: 0.3,
+    });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.55, 1.05, 8), baseMat);
+    base.position.y = 0.525;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.22, 0.1, 8), trimMat);
+    collar.position.y = 1.05;
+    this.root.add(base, collar);
+    this.colliders.push({ kind: 'circle', x: 0, z: 0, radius: 1.55 });
 
     const coreMat = new THREE.MeshStandardMaterial({
-      color: '#00f0ff',
-      emissive: '#ff2a55',
-      emissiveIntensity: 1.7,
+      color: '#1c2430',
+      emissive: '#ff2b4a',
+      emissiveIntensity: 1.15,
       wireframe: true,
-      roughness: 0.15,
+      roughness: 0.25,
     });
-    this.nexusCore = new THREE.Mesh(new THREE.OctahedronGeometry(1.05, 1), coreMat);
-    this.nexusCore.position.y = 3.2;
+    this.nexusCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.72, 1), coreMat);
+    this.nexusCore.position.y = 2.65;
     this.root.add(this.nexusCore);
 
-    for (let i = 0; i < 3; i += 1) {
+    // Slender, restrained brushed-metal & neon hairline gyro rings (keeps sightline clear!)
+    for (let i = 0; i < 2; i += 1) {
       const mat = new THREE.MeshStandardMaterial({
-        color: i % 2 === 0 ? '#00f0ff' : '#ff2a55',
-        emissive: i % 2 === 0 ? '#00f0ff' : '#ff2a55',
-        emissiveIntensity: 1.5,
-        roughness: 0.2,
+        color: i === 0 ? '#242d3a' : '#ff9c42',
+        emissive: i === 0 ? '#2ee6ff' : '#ff3b5c',
+        emissiveIntensity: 0.75,
+        roughness: 0.25,
+        metalness: 0.7,
       });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.65 + i * 0.42, 0.055, 8, 42), mat);
-      ring.position.y = 3.2;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.2 + i * 0.38, 0.028, 8, 48), mat);
+      ring.position.y = 2.65;
       this.nexusRings.push(ring);
       this.root.add(ring);
     }
 
-    // 4 Nexus plaza jump pads
+    // 4 Nexus plaza industrial boost lifts
     const padCoords: Array<[number, number, string]> = [
-      [-6.5, -6.5, '#00f0ff'],
-      [6.5, -6.5, '#ff2a55'],
-      [-6.5, 6.5, '#10f5c4'],
-      [6.5, 6.5, '#fcee0a'],
+      [-6.5, -6.5, '#ff9c42'],
+      [6.5, -6.5, '#2ee6ff'],
+      [-6.5, 6.5, '#ff3b5c'],
+      [6.5, 6.5, '#ff9c42'],
     ];
     for (const [x, z, color] of padCoords) {
-      this.addJumpPad(x, z, 1.25, 15.8, color);
+      this.addJumpPad(x, z, 1.15, 15.8, color);
     }
 
-    // Patrolling overhead cyber security drones across the open sky
+    // Patrolling security drones with active tracking searchlight cones
     const droneSpecs = [
-      { accent: '#ff2a55', orbitA: 17, orbitB: 12, baseY: 8.6, speed: 0.34, phase: 0.2 },
-      { accent: '#00f0ff', orbitA: 24, orbitB: 18, baseY: 11.2, speed: -0.26, phase: 2.1 },
-      { accent: '#fcee0a', orbitA: 14, orbitB: 26, baseY: 10.4, speed: 0.29, phase: 4.0 },
+      { accent: '#ff9c42', orbitA: 15, orbitB: 10, baseY: 8.2, speed: 0.34, phase: 0.2 },
+      { accent: '#2ee6ff', orbitA: 23, orbitB: 17, baseY: 10.6, speed: -0.26, phase: 2.1 },
+      { accent: '#ff3b5c', orbitA: 13, orbitB: 25, baseY: 9.8, speed: 0.29, phase: 4.0 },
     ];
     const bodyMat = new THREE.MeshStandardMaterial({
-      color: '#121625',
+      color: '#151a22',
       roughness: 0.38,
-      metalness: 0.82,
+      metalness: 0.85,
     });
+    const coneGeo = new THREE.ConeGeometry(1.4, 8.2, 16, 1, true);
+    coneGeo.translate(0, -4.1, 0);
     for (const spec of droneSpecs) {
       const g = new THREE.Group();
       const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), bodyMat);
-      body.scale.set(1.25, 0.65, 1.45);
-      const eye = new THREE.Mesh(
-        new THREE.SphereGeometry(0.14, 10, 10),
-        new THREE.MeshBasicMaterial({ color: spec.accent }),
-      );
+      body.scale.set(1.25, 0.62, 1.5);
+      const eyeMat = new THREE.MeshBasicMaterial({ color: spec.accent });
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), eyeMat);
       eye.position.z = 0.44;
-      g.add(body, eye);
-      this.drones.push({ group: g, ...spec });
+      const coneMat = new THREE.MeshBasicMaterial({
+        color: spec.accent,
+        transparent: true,
+        opacity: 0.04,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const cone = new THREE.Mesh(coneGeo, coneMat);
+      cone.position.y = -0.18;
+      g.add(body, eye, cone);
+      this.drones.push({ group: g, cone, coneMat, eyeMat, ...spec });
       this.root.add(g);
     }
   }
@@ -1330,24 +1569,41 @@ export class OpenWorldCity {
     });
   }
 
-  private updateNexus(elapsed: number): void {
+  private updateNexus(elapsed: number, playerX: number, playerZ: number): void {
     if (this.nexusCore) {
-      this.nexusCore.rotation.y = elapsed * 0.55;
-      this.nexusCore.rotation.x = Math.sin(elapsed * 0.8) * 0.22;
-      this.nexusCore.position.y = 3.2 + Math.sin(elapsed * 1.9) * 0.16;
+      this.nexusCore.rotation.y = elapsed * 0.5;
+      this.nexusCore.rotation.x = Math.sin(elapsed * 0.8) * 0.2;
+      this.nexusCore.position.y = 2.65 + Math.sin(elapsed * 1.8) * 0.12;
     }
     this.nexusRings.forEach((ring, i) => {
-      ring.rotation.x = elapsed * (0.45 + i * 0.18) * (i % 2 === 0 ? 1 : -1);
-      ring.rotation.y = elapsed * (0.35 + i * 0.12);
+      ring.rotation.x = elapsed * (0.4 + i * 0.16) * (i % 2 === 0 ? 1 : -1);
+      ring.rotation.y = elapsed * (0.3 + i * 0.12);
     });
     for (const d of this.drones) {
       const a = elapsed * d.speed + d.phase;
-      d.group.position.set(
-        Math.cos(a) * d.orbitA,
-        d.baseY + Math.sin(elapsed * 1.6 + d.phase) * 0.45,
-        Math.sin(a) * d.orbitB,
-      );
+      const dx = Math.cos(a) * d.orbitA;
+      const dy = d.baseY + Math.sin(elapsed * 1.6 + d.phase) * 0.45;
+      const dz = Math.sin(a) * d.orbitB;
+      d.group.position.set(dx, dy, dz);
       d.group.rotation.y = Math.atan2(-Math.sin(a) * d.orbitA * d.speed, Math.cos(a) * d.orbitB * d.speed);
+
+      // Volumetric searchlight locks onto player when patrolling overhead
+      const hDist = Math.hypot(playerX - dx, playerZ - dz);
+      if (hDist < 12.5) {
+        d.coneMat.color.set('#ff2848');
+        d.coneMat.opacity = 0.09;
+        d.eyeMat.color.set('#ff2848');
+        const localX = (playerX - dx) * 0.04;
+        const localZ = (playerZ - dz) * 0.04;
+        d.cone.rotation.z = Math.max(-0.45, Math.min(0.45, localX));
+        d.cone.rotation.x = Math.max(-0.45, Math.min(0.45, -localZ));
+      } else {
+        d.coneMat.color.set(d.accent);
+        d.coneMat.opacity = 0.04;
+        d.eyeMat.color.set(d.accent);
+        d.cone.rotation.x = Math.sin(elapsed * 0.9 + d.phase) * 0.12;
+        d.cone.rotation.z = Math.cos(elapsed * 0.7 + d.phase) * 0.12;
+      }
     }
   }
 

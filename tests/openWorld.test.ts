@@ -215,6 +215,20 @@ describe('Hybrid Open-World City & Cybernetic Video Billboards', () => {
     city.update(0.016, 0.3, makePlayerState(), 'eco', null);
     expect(rainLines.geometry.drawRange.count).toBe(320 * 2);
 
+    // Interactive props, kiosks, billboard channel hacking, atmosphere moods & Data Shards
+    expect(city.getShardProgress()).toEqual({ collected: 0, total: 8 });
+    expect(city.triggerKiosk('kiosk-nw')).toBe('NEON RAMEN');
+    const hacked = city.cycleBillboard('bb-nexus-nw');
+    expect(hacked?.videoUrl).toMatch(/^\/videos\/[a-z0-9-]+\.mp4$/);
+    city.setAtmosphereMood('akira');
+    expect(city.getAtmosphereMood()).toBe('akira');
+    city.setAtmosphereMood('ghost');
+    expect(city.getAtmosphereMood()).toBe('ghost');
+    // Walk onto first shard at (0, -10.4)
+    const shardRes = city.update(0.016, 0.4, makePlayerState({ x: 0, y: 0, z: -10.4 }), 'eco', null);
+    expect(shardRes.collectedShardCount).toBe(1);
+    expect(city.getShardProgress().collected).toBe(1);
+
     city.dispose();
     expect(city.getRoot().children).toHaveLength(0);
     expect(() => city.dispose()).not.toThrow();

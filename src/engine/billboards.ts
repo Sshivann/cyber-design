@@ -10,10 +10,23 @@ const REEL_TO_INDEX: Record<CyberReelKind, number> = {
   'audio-wave': 4,
 };
 
+export const BILLBOARD_VIDEO_CHANNELS: ReadonlyArray<{
+  reel: CyberReelKind;
+  videoUrl: string;
+  label: string;
+}> = [
+  { reel: 'cyber-tunnel', videoUrl: '/videos/cyber-city-drive.mp4', label: 'HYPERWAY DRIVE' },
+  { reel: 'mecha-hud', videoUrl: '/videos/cyber-mecha-optic.mp4', label: 'OPTIC // O-W-O' },
+  { reel: 'neural-matrix', videoUrl: '/videos/neural-data-rain.mp4', label: 'NEURAL MATRIX' },
+  { reel: 'akira-pulse', videoUrl: '/videos/akira-light-trails.mp4', label: 'AKIRA OVERDRIVE' },
+  { reel: 'audio-wave', videoUrl: '/videos/cyber-synth-pulse.mp4', label: 'SYNTH SPECTRUM' },
+];
+
 export interface VideoBillboardHandle {
   group: THREE.Group;
   screenMaterial: THREE.ShaderMaterial;
   usingRealVideo(): boolean;
+  cycleChannel(): { label: string; videoUrl: string };
   update(elapsed: number): void;
   dispose(): void;
 }
@@ -37,6 +50,7 @@ uniform sampler2D uVideoTex;
 uniform float uUseVideo;
 uniform float uAspect;
 uniform float uPhase;
+uniform float uGlitchBurst;
 
 varying vec2 vUv;
 
@@ -208,20 +222,23 @@ vec3 sampleProcedural(vec2 uv, float t) {
 void main() {
   float t = uTime + uPhase * 7.0;
 
-  // Periodic horizontal VHS tracking tear glitch (subtle so real .mp4 clips read crisply)
-  float glitchWindow = step(0.965, sin(t * 1.35 + uPhase * 3.1) * 0.5 + 0.5);
+  // Periodic horizontal VHS tracking tear glitch + click-to-hack burst
+  float glitchWindow = max(
+    step(0.965, sin(t * 1.35 + uPhase * 3.1) * 0.5 + 0.5),
+    clamp(uGlitchBurst, 0.0, 1.0)
+  );
   float bandNoise = hash12(vec2(floor(vUv.y * 24.0), floor(t * 14.0)));
-  float tear = (bandNoise - 0.5) * 0.028 * glitchWindow;
+  float tear = (bandNoise - 0.5) * (0.026 + uGlitchBurst * 0.065) * glitchWindow;
   vec2 gUv = vec2(fract(vUv.x + tear), vUv.y);
 
   // Subtle RGB chromatic split on edges and during glitch bursts
-  float split = 0.0018 + glitchWindow * 0.007;
+  float split = 0.0016 + glitchWindow * (0.0065 + uGlitchBurst * 0.018);
   vec3 col;
   if (uUseVideo > 0.5) {
     float r = texture2D(uVideoTex, clamp(gUv + vec2(split, 0.0), 0.0, 1.0)).r;
     float g = texture2D(uVideoTex, clamp(gUv, 0.0, 1.0)).g;
     float b = texture2D(uVideoTex, clamp(gUv - vec2(split, 0.0), 0.0, 1.0)).b;
-    col = vec3(r, g, b) * 1.15;
+    col = vec3(r, g, b) * 1.05;
   } else {
     float r = sampleProcedural(gUv + vec2(split, 0.0), t).r;
     float g = sampleProcedural(gUv, t).g;
@@ -230,13 +247,14 @@ void main() {
   }
 
   // Rolling LED refresh bar & dot-matrix screen scanlines
-  float scanline = 0.88 + 0.12 * sin(vUv.y * 260.0);
-  float refresh = 1.0 + 0.16 * (1.0 - smoothstep(0.0, 0.08, abs(vUv.y - fract(t * 0.24))));
+  float scanline = 0.89 + 0.11 * sin(vUv.y * 260.0);
+  float refresh = 1.0 + 0.14 * (1.0 - smoothstep(0.0, 0.08, abs(vUv.y - fract(t * 0.24))));
   col *= scanline * refresh;
+  col += vec3(0.18, 0.28, 0.34) * bandNoise * uGlitchBurst * 0.5;
 
-  // Glowing inner LED border frame + LIVE indicator pip
-  float frameOuter = 1.0 - boxMask(vUv, vec2(0.025, 0.04), vec2(0.975, 0.96), 0.004);
-  col += mix(uPrimary, uSecondary, 0.35) * frameOuter * 0.85;
+  // Restrained inner LED border frame + LIVE indicator pip
+  float frameOuter = 1.0 - boxMask(vUv, vec2(0.02, 0.032), vec2(0.98, 0.968), 0.004);
+  col += mix(uPrimary, uSecondary, 0.35) * frameOuter * 0.42;
 
   float liveBlink = step(0.35, fract(t * 0.9));
   float pip = 1.0 - smoothstep(0.018, 0.028, length((vUv - vec2(0.07, 0.895)) * vec2(uAspect, 1.0)));
@@ -267,6 +285,7 @@ export function createCyberReelShaderMaterial(
       uUseVideo: { value: 0 },
       uAspect: { value: Math.max(0.5, aspect) },
       uPhase: { value: phase },
+      uGlitchBurst: { value: 0 },
     },
     vertexShader: BILLBOARD_VERTEX,
     fragmentShader: BILLBOARD_FRAGMENT,
@@ -445,6 +464,8 @@ export function createVideoBillboard(
   );
   const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), screenMaterial);
   screenMesh.position.set(0, screenCenterY, 0.04);
+  screenMesh.userData.interactKind = 'billboard';
+  screenMesh.userData.billboardId = config.id;
   group.add(screenMesh);
 
   // Optional hybrid VideoTexture loader (never blocks or throws when unavailable)
@@ -452,12 +473,39 @@ export function createVideoBillboard(
   let videoTex: THREE.VideoTexture | null = null;
   let cleanupVideoListeners: (() => void) | null = null;
   let realVideoReady = false;
+  let glitchBurst = 0;
+  let lastElapsed = 0;
+  let channelIndex = Math.max(
+    0,
+    BILLBOARD_VIDEO_CHANNELS.findIndex(
+      (ch) => ch.videoUrl === config.videoUrl || ch.reel === config.reel,
+    ),
+  );
   let disposed = false;
 
-  if (config.videoUrl && typeof document !== 'undefined') {
+  const attachVideoSource = (url: string) => {
+    cleanupVideoListeners?.();
+    cleanupVideoListeners = null;
+    if (videoEl) {
+      videoEl.pause();
+      videoEl.removeAttribute('src');
+      videoEl.load();
+      videoEl = null;
+    }
+    if (videoTex) {
+      screenMaterial.uniforms.uVideoTex.value = null;
+      screenMaterial.uniforms.uUseVideo.value = 0;
+      videoTex.dispose();
+      videoTex = null;
+    }
+    realVideoReady = false;
+
+    if (!url || typeof document === 'undefined') {
+      return;
+    }
     try {
       const el = document.createElement('video');
-      el.src = config.videoUrl;
+      el.src = url;
       el.muted = true;
       el.defaultMuted = true;
       el.loop = true;
@@ -474,7 +522,7 @@ export function createVideoBillboard(
       tex.generateMipmaps = false;
 
       const onReady = () => {
-        if (disposed || el.videoWidth <= 0) {
+        if (disposed || videoEl !== el || el.videoWidth <= 0) {
           return;
         }
         realVideoReady = true;
@@ -482,7 +530,7 @@ export function createVideoBillboard(
         screenMaterial.uniforms.uUseVideo.value = 1.0;
       };
       const onError = () => {
-        if (disposed) {
+        if (disposed || videoEl !== el) {
           return;
         }
         realVideoReady = false;
@@ -514,6 +562,10 @@ export function createVideoBillboard(
       videoEl = null;
       videoTex = null;
     }
+  };
+
+  if (config.videoUrl) {
+    attachVideoSource(config.videoUrl);
   }
 
   return {
@@ -522,9 +574,24 @@ export function createVideoBillboard(
     usingRealVideo(): boolean {
       return realVideoReady;
     },
+    cycleChannel(): { label: string; videoUrl: string } {
+      channelIndex = (channelIndex + 1) % BILLBOARD_VIDEO_CHANNELS.length;
+      const next = BILLBOARD_VIDEO_CHANNELS[channelIndex];
+      screenMaterial.uniforms.uReel.value = REEL_TO_INDEX[next.reel];
+      glitchBurst = 1.0;
+      screenMaterial.uniforms.uGlitchBurst.value = glitchBurst;
+      attachVideoSource(next.videoUrl);
+      return { label: next.label, videoUrl: next.videoUrl };
+    },
     update(elapsed: number): void {
       if (disposed) {
         return;
+      }
+      const dt = Math.min(0.1, Math.max(0, elapsed - lastElapsed));
+      lastElapsed = elapsed;
+      if (glitchBurst > 0) {
+        glitchBurst = Math.max(0, glitchBurst - dt * 2.8);
+        screenMaterial.uniforms.uGlitchBurst.value = glitchBurst;
       }
       screenMaterial.uniforms.uTime.value = elapsed;
     },
