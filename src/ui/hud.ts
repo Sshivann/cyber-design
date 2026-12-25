@@ -124,7 +124,7 @@ export class HudController {
       sectorNav.appendChild(chip);
     }
 
-    topLeft.append(identityRow, sectorNav);
+    topLeft.append(identityRow);
 
     const topRight = createEl('div', 'hud-top-right');
 
@@ -161,7 +161,7 @@ export class HudController {
     });
 
     topRight.append(this.moodBtn, this.sfxBtn, this.qualityBtn, this.helpBtn);
-    topBar.append(topLeft, topRight);
+    topBar.append(topLeft, sectorNav, topRight);
 
     this.bottomCenterEl = createEl('div', 'hud-bottom-center');
 
@@ -410,9 +410,9 @@ export class HudController {
       }
     };
 
-    backdrop.addEventListener('keydown', onModalKeyDown);
+    document.addEventListener('keydown', onModalKeyDown);
     this.modalKeydownCleanup = () => {
-      backdrop.removeEventListener('keydown', onModalKeyDown);
+      document.removeEventListener('keydown', onModalKeyDown);
     };
 
     closeBtn.focus();

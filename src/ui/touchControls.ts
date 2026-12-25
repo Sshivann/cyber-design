@@ -160,7 +160,8 @@ export class TouchControls {
 
     const canInteract =
       !snapshot.inspecting &&
-      (snapshot.nearPortal !== null || snapshot.nearInspect);
+      !snapshot.showControlsHelp &&
+      (snapshot.nearPortal !== null || snapshot.nearInspect || Boolean(snapshot.nearKiosk));
     this.useBtn.classList.toggle('is-ready', canInteract);
   }
 
