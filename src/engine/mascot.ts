@@ -21,6 +21,7 @@ const SPRING_STIFFNESS = 190;
 const SPRING_DAMPING = 17;
 const MAX_SPRING_DT = 0.02;
 const MAX_SCALE_VEL = 12.0;
+const HOVER_BASE_Y = 0.44;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -247,7 +248,6 @@ export class CyberMascot {
   private scaleVelY = 0;
   private prevGrounded = true;
   private prevJumpCount = 0;
-  private stridePhase = 0;
   private disposed = false;
 
   constructor() {
@@ -286,12 +286,13 @@ export class CyberMascot {
 
     this.sculptedMesh = new THREE.Mesh(sculptedGeo, gengarMat);
     this.sculptedMesh.name = 'SculptedGengarBody';
+    this.sculptedMesh.position.y = HOVER_BASE_Y;
     this.scalePivot.add(this.sculptedMesh);
 
     // 2. Curved Face Overlay (`headGroup.position.y > 1.0` preserved for tests!)
     const headPivotY = 1.06;
     this.headGroup = new THREE.Group();
-    this.headGroup.position.set(0, headPivotY, 0);
+    this.headGroup.position.set(0, headPivotY + HOVER_BASE_Y, 0);
     this.scalePivot.add(this.headGroup);
 
     this.visorTextures = {
@@ -336,9 +337,9 @@ export class CyberMascot {
         blending: THREE.AdditiveBlending,
       });
       const sprite = new THREE.Sprite(mat);
-      sprite.position.set(0, 0.36, 0);
+      sprite.position.set(0, 0.25, 0);
       sprite.scale.set(0.36, 0.36, 1);
-      this.scalePivot.add(sprite);
+      this.group.add(sprite);
       this.mistSprites.push({
         sprite,
         phase: i / 6,
@@ -361,7 +362,7 @@ export class CyberMascot {
       side: THREE.DoubleSide,
     });
     this.slipstreamFlame = new THREE.Mesh(wakeGeo, this.slipstreamMat);
-    this.slipstreamFlame.position.set(0, 0.56, -0.35);
+    this.slipstreamFlame.position.set(0, 0.56 + HOVER_BASE_Y, -0.35);
     this.scalePivot.add(this.slipstreamFlame);
 
     // Pre-allocate pooled floor shockwave rings
@@ -428,11 +429,14 @@ export class CyberMascot {
     this.bodyRoot.position.set(state.x, state.y, state.z);
     this.bodyRoot.rotation.y = state.yaw;
 
-    // Ground shadow tracks altitude
-    const airFactor = clamp(state.y / 4.0, 0, 1);
+    // Ground shadow tracks altitude & gentle hover bob
+    const floatBob = Math.sin(elapsed * 2.5) * 0.11;
+    const floatY = HOVER_BASE_Y + floatBob;
+    const totalAltitude = state.y + floatY;
+    const airFactor = clamp(totalAltitude / 4.2, 0, 1);
     this.shadowDisc.position.set(state.x, 0.02, state.z);
-    this.shadowDisc.scale.setScalar(1 - airFactor * 0.42);
-    this.shadowMat.opacity = 0.48 * (1 - airFactor * 0.7);
+    this.shadowDisc.scale.setScalar(0.86 - airFactor * 0.34);
+    this.shadowMat.opacity = 0.44 * (1 - airFactor * 0.65);
 
     // Squash & stretch spring
     if ((this.prevGrounded && !state.grounded) || state.jumpCount > this.prevJumpCount) {
@@ -463,46 +467,32 @@ export class CyberMascot {
     const scaleXZ = 1 / Math.sqrt(Math.max(0.5, this.scaleY));
     this.scalePivot.scale.set(scaleXZ, this.scaleY, scaleXZ);
 
-    // Smooth forward lean along heading & bouncy ghost waddle
+    // Weightless forward ghost-glide lean (no ground-stomp walk!)
     const horizSpeed = Math.hypot(state.vx, state.vz);
     const speedRatio = clamp(horizSpeed / 7.6, 0, 1.6);
-    const targetLean = speedRatio * 0.24 + (!state.grounded ? clamp(-state.vy * 0.014, -0.18, 0.22) : 0);
-    const leanLerp = safeDt > 0 ? 1 - Math.exp(-12 * safeDt) : 1;
+    const targetLean = speedRatio * 0.30 + (!state.grounded ? clamp(-state.vy * 0.014, -0.18, 0.24) : 0);
+    const leanLerp = safeDt > 0 ? 1 - Math.exp(-10 * safeDt) : 1;
     this.bodyRoot.rotation.x += (targetLean - this.bodyRoot.rotation.x) * leanLerp;
 
-    if (state.grounded && horizSpeed > 0.3) {
-      this.stridePhase += safeDt * (7.5 + horizSpeed * 1.15);
-      const hop = Math.abs(Math.sin(this.stridePhase)) * 0.075;
-      const sway = Math.cos(this.stridePhase) * 0.085;
-      this.sculptedMesh.position.y = hop;
-      this.sculptedMesh.rotation.z = sway;
-      this.headGroup.position.y = 1.06 + hop;
-      this.headGroup.rotation.z = sway;
-    } else if (!state.grounded) {
-      this.sculptedMesh.position.y = 0;
-      this.sculptedMesh.rotation.z *= 0.85;
-      this.headGroup.position.y = 1.06;
-      this.headGroup.rotation.z *= 0.85;
-    } else {
-      const bob = Math.sin(elapsed * 2.8) * 0.032;
-      this.sculptedMesh.position.y = bob;
-      this.sculptedMesh.rotation.z = Math.sin(elapsed * 1.4) * 0.03;
-      this.headGroup.position.y = 1.06 + bob;
-      this.headGroup.rotation.z = Math.sin(elapsed * 1.4) * 0.03;
-    }
+    const sway = Math.sin(elapsed * 1.55) * (0.045 + speedRatio * 0.035);
+    this.sculptedMesh.position.y = floatY;
+    this.sculptedMesh.rotation.z = sway;
+    this.headGroup.position.y = 1.06 + floatY;
+    this.headGroup.rotation.z = sway;
+    this.slipstreamFlame.position.y = 0.56 + floatY;
 
-    // Drifting ghostly shadow-mist sprites swirling softly around feet
+    // Drifting ghostly shadow-mist swirling directly in the air gap under floating feet
     for (const m of this.mistSprites) {
       const cycle = (m.phase + elapsed * m.speed) % 1;
-      const a = m.angle + elapsed * 0.75;
+      const a = m.angle + elapsed * 0.85;
       m.sprite.position.set(
-        Math.cos(a) * (m.radius + cycle * 0.16),
-        0.16 + cycle * 0.56,
-        Math.sin(a) * (m.radius + cycle * 0.16) - speedRatio * cycle * 0.3,
+        state.x + Math.cos(a) * (m.radius * 0.85 + cycle * 0.22),
+        0.08 + cycle * (HOVER_BASE_Y + 0.16),
+        state.z + Math.sin(a) * (m.radius * 0.85 + cycle * 0.22) - speedRatio * cycle * 0.35,
       );
-      const s = 0.36 + cycle * 0.48;
+      const s = 0.34 + cycle * 0.44;
       m.sprite.scale.set(s, s, 1);
-      m.sprite.material.opacity = Math.sin(cycle * Math.PI) * (0.26 + speedRatio * 0.12);
+      m.sprite.material.opacity = Math.sin(cycle * Math.PI) * (0.30 + speedRatio * 0.12);
     }
 
     // Rear slipstream wake flare during dash / double-jump / fast sprint
