@@ -26,191 +26,244 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Transparent glowing face overlay inspired by Gengar's iconic menacing slanted
- * crimson eyes and wide toothy Cheshire grin, rendered as neon cyber holographics.
+ * Draws the unmistakable Gengar face on a transparent canvas:
+ * - Huge angled bright ruby-red eyes with sharp dark inner pupils
+ * - Massive curved ear-to-ear white toothy crescent grin following the jaw arc
+ * - Mischievous pink tongue peeking out in 'wide' (jump/dash/warp) expression
+ *
+ * Uses only canvas 2D primitives supported by the unit-test mock context.
  */
 function createVisorTexture(mode: VisorExpression): THREE.Texture {
-  return createCanvasTexture(512, 288, (ctx, w, h) => {
-    const crimson = mode === 'wide' ? '#ff1f5a' : '#ff2a55';
-    const grinWhite = mode === 'wide' ? '#ffe5f0' : '#f4ebff';
-    const accentGlow = mode === 'wide' ? '#2ee6ff' : '#c026d3';
+  return createCanvasTexture(512, 320, (ctx, w, h) => {
+    const ruby = '#ff223a';
+    const whiteTeeth = '#f7f4ff';
+    const darkLine = '#211433';
 
     ctx.save();
-    ctx.shadowColor = crimson;
-    ctx.shadowBlur = mode === 'wide' ? 24 : 16;
 
-    // 1. Menacing slanted Gengar eyes (no cute round circles!)
+    // 1. Classic huge slanted ruby-red Gengar eyes
     if (mode === 'blink') {
-      ctx.strokeStyle = crimson;
-      ctx.lineWidth = 12;
+      ctx.strokeStyle = ruby;
+      ctx.lineWidth = 11;
       ctx.lineCap = 'round';
-      // Left slanted slit
       ctx.beginPath();
-      ctx.moveTo(w * 0.18, h * 0.25);
-      ctx.lineTo(w * 0.42, h * 0.36);
+      ctx.moveTo(w * 0.16, h * 0.28);
+      ctx.lineTo(w * 0.42, h * 0.40);
       ctx.stroke();
-      // Right slanted slit
+
       ctx.beginPath();
-      ctx.moveTo(w * 0.82, h * 0.25);
-      ctx.lineTo(w * 0.58, h * 0.36);
+      ctx.moveTo(w * 0.84, h * 0.28);
+      ctx.lineTo(w * 0.58, h * 0.40);
       ctx.stroke();
     } else {
-      const eyeDrop = mode === 'wide' ? 0.44 : 0.41;
-      const eyeOutY = mode === 'wide' ? 0.17 : 0.20;
-
-      // Left menacing wedge eye
-      ctx.fillStyle = crimson;
+      // Left eye: bold flat-topped slanted wedge curving deep underneath
+      ctx.fillStyle = ruby;
       ctx.beginPath();
-      ctx.moveTo(w * 0.17, h * eyeOutY);
-      ctx.lineTo(w * 0.44, h * (eyeOutY + 0.16));
-      ctx.lineTo(w * 0.36, h * eyeDrop);
-      ctx.lineTo(w * 0.18, h * (eyeDrop - 0.05));
+      ctx.moveTo(w * 0.15, h * 0.19); // outer brow tip
+      ctx.lineTo(w * 0.43, h * 0.38); // sharp inner lower brow tip
+      ctx.lineTo(w * 0.39, h * 0.45);
+      ctx.lineTo(w * 0.30, h * 0.48); // bottom curve
+      ctx.lineTo(w * 0.20, h * 0.45);
+      ctx.lineTo(w * 0.14, h * 0.36);
+      ctx.lineTo(w * 0.13, h * 0.27);
       ctx.closePath();
       ctx.fill();
 
-      // Right menacing wedge eye
+      // Right eye: mirror
       ctx.beginPath();
-      ctx.moveTo(w * 0.83, h * eyeOutY);
-      ctx.lineTo(w * 0.56, h * (eyeOutY + 0.16));
-      ctx.lineTo(w * 0.64, h * eyeDrop);
-      ctx.lineTo(w * 0.82, h * (eyeDrop - 0.05));
+      ctx.moveTo(w * 0.85, h * 0.19);
+      ctx.lineTo(w * 0.57, h * 0.38);
+      ctx.lineTo(w * 0.61, h * 0.45);
+      ctx.lineTo(w * 0.70, h * 0.48);
+      ctx.lineTo(w * 0.80, h * 0.45);
+      ctx.lineTo(w * 0.86, h * 0.36);
+      ctx.lineTo(w * 0.87, h * 0.27);
       ctx.closePath();
       ctx.fill();
 
-      // Sharp glowing iris pupils angled fiercely inward
-      ctx.fillStyle = '#fff5f8';
+      // Subtle dark crisp brow outline so eyes pop razor-sharp against grape body
+      ctx.strokeStyle = darkLine;
+      ctx.lineWidth = 5;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.ellipse(w * 0.34, h * 0.33, mode === 'wide' ? 12 : 9, mode === 'wide' ? 17 : 13, 0.35, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(w * 0.66, h * 0.33, mode === 'wide' ? 12 : 9, mode === 'wide' ? 17 : 13, -0.35, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(w * 0.15, h * 0.19);
+      ctx.lineTo(w * 0.43, h * 0.38);
+      ctx.lineTo(w * 0.39, h * 0.45);
+      ctx.lineTo(w * 0.30, h * 0.48);
+      ctx.lineTo(w * 0.20, h * 0.45);
+      ctx.lineTo(w * 0.14, h * 0.36);
+      ctx.lineTo(w * 0.13, h * 0.27);
+      ctx.closePath();
+      ctx.stroke();
 
-      // Optional cyber reticle eye ring during overdrive/jump
-      if (mode === 'wide') {
-        ctx.strokeStyle = '#2ee6ff';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.ellipse(w * 0.34, h * 0.33, 22, 22, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.ellipse(w * 0.66, h * 0.33, 22, 22, 0, 0, Math.PI * 2);
-        ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(w * 0.85, h * 0.19);
+      ctx.lineTo(w * 0.57, h * 0.38);
+      ctx.lineTo(w * 0.61, h * 0.45);
+      ctx.lineTo(w * 0.70, h * 0.48);
+      ctx.lineTo(w * 0.80, h * 0.45);
+      ctx.lineTo(w * 0.86, h * 0.36);
+      ctx.lineTo(w * 0.87, h * 0.27);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Classic Gengar tiny sharp dark pupils tucked toward the lower inner edge
+      ctx.fillStyle = '#140822';
+      ctx.beginPath();
+      ctx.ellipse(w * 0.33, h * 0.38, mode === 'wide' ? 6 : 8, mode === 'wide' ? 12 : 13, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(w * 0.67, h * 0.38, mode === 'wide' ? 6 : 8, mode === 'wide' ? 12 : 13, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. Massive ear-to-ear curved Gengar crescent grin
+    const open = mode === 'wide';
+    const topPts: Array<[number, number]> = [
+      [0.06, 0.50],
+      [0.20, 0.58],
+      [0.35, 0.63],
+      [0.50, 0.65],
+      [0.65, 0.63],
+      [0.80, 0.58],
+      [0.94, 0.50],
+    ];
+    const botPts: Array<[number, number]> = open
+      ? [
+          [0.94, 0.50],
+          [0.82, 0.74],
+          [0.67, 0.87],
+          [0.50, 0.92],
+          [0.33, 0.87],
+          [0.18, 0.74],
+          [0.06, 0.50],
+        ]
+      : [
+          [0.94, 0.50],
+          [0.82, 0.69],
+          [0.67, 0.80],
+          [0.50, 0.84],
+          [0.33, 0.80],
+          [0.18, 0.69],
+          [0.06, 0.50],
+        ];
+
+    const traceGrinPath = () => {
+      ctx.beginPath();
+      ctx.moveTo(w * topPts[0][0], h * topPts[0][1]);
+      for (let i = 1; i < topPts.length; i += 1) {
+        ctx.lineTo(w * topPts[i][0], h * topPts[i][1]);
       }
-    }
+      for (let i = 1; i < botPts.length; i += 1) {
+        ctx.lineTo(w * botPts[i][0], h * botPts[i][1]);
+      }
+      ctx.closePath();
+    };
 
-    // 2. Iconic wide wicked Gengar grin with glowing segmented teeth
-    ctx.shadowColor = accentGlow;
-    ctx.shadowBlur = 18;
-    const gxL = w * 0.09;
-    const gxR = w * 0.91;
-    const topY = h * 0.52;
-    const midTopY = h * 0.61;
-    const botMidY = mode === 'wide' ? h * 0.89 : h * 0.84;
-
-    // Dark mouth cavity backing
-    ctx.fillStyle = '#090312';
-    ctx.beginPath();
-    ctx.moveTo(gxL, topY);
-    ctx.lineTo(w * 0.32, midTopY - 4);
-    ctx.lineTo(w * 0.5, midTopY);
-    ctx.lineTo(w * 0.68, midTopY - 4);
-    ctx.lineTo(gxR, topY);
-    ctx.lineTo(w * 0.82, h * 0.72);
-    ctx.lineTo(w * 0.66, botMidY - 8);
-    ctx.lineTo(w * 0.5, botMidY);
-    ctx.lineTo(w * 0.34, botMidY - 8);
-    ctx.lineTo(w * 0.18, h * 0.72);
-    ctx.closePath();
+    // Pure crisp white Gengar teeth filling the entire crescent
+    ctx.fillStyle = whiteTeeth;
+    traceGrinPath();
     ctx.fill();
 
-    // Glowing white-violet teeth filling grin inside cavity
-    ctx.fillStyle = grinWhite;
-    ctx.beginPath();
-    ctx.moveTo(gxL + 12, topY + 7);
-    ctx.lineTo(w * 0.32, midTopY + 3);
-    ctx.lineTo(w * 0.5, midTopY + 6);
-    ctx.lineTo(w * 0.68, midTopY + 3);
-    ctx.lineTo(gxR - 12, topY + 7);
-    ctx.lineTo(w * 0.8, h * 0.69);
-    ctx.lineTo(w * 0.65, botMidY - 14);
-    ctx.lineTo(w * 0.5, botMidY - 7);
-    ctx.lineTo(w * 0.35, botMidY - 14);
-    ctx.lineTo(w * 0.2, h * 0.69);
-    ctx.closePath();
-    ctx.fill();
-
-    // Crisp dark tooth dividers giving the signature Gengar checkerboard grin
-    ctx.fillStyle = '#120722';
-    const toothCount = 7;
-    for (let i = 1; i < toothCount; i += 1) {
-      const tx = gxL + ((gxR - gxL) * i) / toothCount;
-      ctx.fillRect(tx - 4, topY, 8, h * 0.36);
+    // Subtle mischief pink tongue hanging out on jump/dash/warp!
+    if (open) {
+      ctx.fillStyle = '#ff4d94';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.40, h * 0.79);
+      ctx.lineTo(w * 0.60, h * 0.79);
+      ctx.lineTo(w * 0.57, h * 0.96);
+      ctx.lineTo(w * 0.50, h * 0.99);
+      ctx.lineTo(w * 0.43, h * 0.96);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = darkLine;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    } else {
+      // Crisp curved horizontal jaw bite line following the smile
+      ctx.strokeStyle = darkLine;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.14, h * 0.61);
+      ctx.lineTo(w * 0.32, h * 0.71);
+      ctx.lineTo(w * 0.50, h * 0.745);
+      ctx.lineTo(w * 0.68, h * 0.71);
+      ctx.lineTo(w * 0.86, h * 0.61);
+      ctx.stroke();
     }
 
-    // Horizontal middle jaw bite line across the center teeth
-    ctx.strokeStyle = '#120722';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(gxL + 18, h * 0.63);
-    ctx.lineTo(w * 0.5, h * 0.72);
-    ctx.lineTo(gxR - 18, h * 0.63);
-    ctx.stroke();
+    // Crisp vertical tooth dividers angled softly along the grin
+    ctx.strokeStyle = darkLine;
+    ctx.lineWidth = 5;
+    const toothFractions = [0.20, 0.31, 0.42, 0.50, 0.58, 0.69, 0.80];
+    for (const fx of toothFractions) {
+      const curveT = Math.abs(fx - 0.5) * 2; // 0 center, 1 corners
+      const yTop = h * (0.65 - curveT * curveT * 0.12);
+      const yBot = h * ((open ? 0.91 : 0.84) - curveT * curveT * 0.22);
+      const slant = (fx - 0.5) * 18;
+      ctx.beginPath();
+      ctx.moveTo(w * fx - slant * 0.4, yTop);
+      ctx.lineTo(w * fx + slant * 0.6, yBot);
+      ctx.stroke();
+    }
 
-    // Outer glowing grin outline
-    ctx.strokeStyle = mode === 'wide' ? '#2ee6ff' : '#e879f9';
+    // Clean crisp outer grin line (NO blurry square halo!)
+    ctx.strokeStyle = darkLine;
     ctx.lineWidth = 6;
     ctx.lineJoin = 'round';
+    traceGrinPath();
+    ctx.stroke();
+
+    // Very subtle glowing cyan/violet inner cyber edge spark along upper lip
+    ctx.strokeStyle = 'rgba(216, 180, 254, 0.55)';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(gxL, topY);
-    ctx.lineTo(w * 0.32, midTopY - 4);
-    ctx.lineTo(w * 0.5, midTopY);
-    ctx.lineTo(w * 0.68, midTopY - 4);
-    ctx.lineTo(gxR, topY);
-    ctx.lineTo(w * 0.82, h * 0.72);
-    ctx.lineTo(w * 0.66, botMidY - 8);
-    ctx.lineTo(w * 0.5, botMidY);
-    ctx.lineTo(w * 0.34, botMidY - 8);
-    ctx.lineTo(w * 0.18, h * 0.72);
-    ctx.closePath();
+    ctx.moveTo(w * topPts[0][0], h * topPts[0][1] - 3);
+    for (let i = 1; i < topPts.length; i += 1) {
+      ctx.lineTo(w * topPts[i][0], h * topPts[i][1] - 3);
+    }
     ctx.stroke();
 
     ctx.restore();
   });
 }
 
-function createGhostBodyTexture(): THREE.Texture {
+/**
+ * Classic Gengar grape-plum velvety finish with ultra-subtle cyber circuit seams
+ * so he reads unambiguously as Gengar first, cyberpunk second.
+ */
+function createGengarSkinTexture(): THREE.Texture {
   return createCanvasTexture(256, 256, (ctx, w, h) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#6e3db8');
-    g.addColorStop(0.45, '#461e7c');
-    g.addColorStop(0.85, '#2c1054');
-    g.addColorStop(1, '#581c87');
+    g.addColorStop(0, '#725699');
+    g.addColorStop(0.5, '#59407d');
+    g.addColorStop(1, '#412b61');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle cybernetic armor panel seams & glowing violet traces
-    ctx.strokeStyle = 'rgba(216, 180, 254, 0.32)';
+    // Subtle cybernetic circuit seams faintly etched into the matte grape shell
+    ctx.strokeStyle = 'rgba(196, 148, 255, 0.22)';
     ctx.lineWidth = 2;
-    for (let x = 20; x < w; x += 48) {
+    for (let x = 32; x < w; x += 64) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
+      ctx.lineTo(x, h * 0.45);
+      ctx.lineTo(x + 12, h * 0.52);
+      ctx.lineTo(x + 12, h);
       ctx.stroke();
     }
-    for (let y = 32; y < h; y += 56) {
-      ctx.fillStyle = 'rgba(255, 42, 109, 0.22)';
-      ctx.fillRect(0, y, w, 3);
-    }
+    ctx.fillStyle = 'rgba(46, 230, 255, 0.14)';
+    ctx.fillRect(0, h * 0.72, w, 2);
   });
 }
 
 /**
- * Floating ~1.46m Cyber Ghost inspired by Gengar: round dark obsidian-violet
- * cybernetic body with outer plasma aura, giant swept pointed devil ears,
- * jagged glowing dorsal spine spikes down the back, menacing slanted crimson
- * eyes & wide toothy Cheshire grin hologram, stubby clawed shadow arms/feet,
- * pointed tail with slipstream wake, orbiting wisps, and pooled shockwaves.
+ * Playable ~1.46m Cyber Gengar featuring the authentic chunky grape-violet
+ * silhouette: matte-velvet rounded body, wide solid pointed ears, swept jagged
+ * crown tuft & dorsal back spikes, huge slanted ruby-red eyes with dark pupils,
+ * massive curved white toothy crescent grin (plus tongue on jump/dash),
+ * stubby tapered 3-finger arms, chunky splayed 3-toed legs, plump pointed tail,
+ * and subtle cyber circuit accents / dash plasma wake.
  */
 export class CyberMascot {
   public readonly group: THREE.Group;
@@ -224,13 +277,9 @@ export class CyberMascot {
   private readonly leftLegPivot: THREE.Group;
   private readonly rightLegPivot: THREE.Group;
   private readonly tailGroup: THREE.Group;
-  private readonly haloGroup: THREE.Group;
-  private readonly wisps: Array<{ mesh: THREE.Mesh; phase: number; radius: number }> = [];
   private readonly slipstreamFlame: THREE.Mesh;
   private readonly slipstreamMat: THREE.MeshBasicMaterial;
-  private readonly auraMat: THREE.MeshBasicMaterial;
-  private readonly trimMat: THREE.MeshStandardMaterial;
-  private readonly eyeGlowMat: THREE.MeshStandardMaterial;
+  private readonly cyberAccentMat: THREE.MeshStandardMaterial;
   private readonly shadowDisc: THREE.Mesh;
   private readonly shadowMat: THREE.MeshBasicMaterial;
 
@@ -263,234 +312,194 @@ export class CyberMascot {
     this.ringGroup = new THREE.Group();
     this.ringGroup.name = 'CyberMascotShockwaves';
 
-    // Deep royal-violet cyber-Gengar materials
-    const bodyTex = createGhostBodyTexture();
-    const bodyMat = new THREE.MeshStandardMaterial({
-      color: '#6b3fa0',
-      map: bodyTex,
-      emissive: '#4c1d95',
-      emissiveMap: bodyTex,
-      emissiveIntensity: 0.68,
-      roughness: 0.34,
-      metalness: 0.45,
+    // Authentic matte-velvet Gengar grape-violet material (no plastic bowling-ball shine!)
+    const skinTex = createGengarSkinTexture();
+    const gengarMat = new THREE.MeshStandardMaterial({
+      color: '#b497de',
+      map: skinTex,
+      emissive: '#583b87',
+      emissiveMap: skinTex,
+      emissiveIntensity: 0.62,
+      roughness: 0.78,
+      metalness: 0.06,
     });
-    const darkArmorMat = new THREE.MeshStandardMaterial({
-      color: '#281144',
-      roughness: 0.42,
-      metalness: 0.58,
+    const darkPurpleMat = new THREE.MeshStandardMaterial({
+      color: '#3c295c',
+      emissive: '#221438',
+      emissiveIntensity: 0.3,
+      roughness: 0.76,
+      metalness: 0.12,
     });
-    this.trimMat = new THREE.MeshStandardMaterial({
-      color: '#c026d3',
+    this.cyberAccentMat = new THREE.MeshStandardMaterial({
+      color: '#c084fc',
       emissive: '#a855f7',
-      emissiveIntensity: 1.45,
-      roughness: 0.2,
+      emissiveIntensity: 1.15,
+      roughness: 0.3,
       metalness: 0.25,
     });
-    this.eyeGlowMat = new THREE.MeshStandardMaterial({
-      color: '#ff2a55',
-      emissive: '#ff2a55',
-      emissiveIntensity: 1.6,
-      roughness: 0.2,
-    });
-    this.auraMat = new THREE.MeshBasicMaterial({
-      color: '#a855f7',
-      transparent: true,
-      opacity: 0.14,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.BackSide,
-    });
 
-    // Floating violet shadow ring beneath feet
+    // Subtle dark violet shadow pool right under Gengar's stubby feet
     this.shadowMat = new THREE.MeshBasicMaterial({
-      color: '#a855f7',
+      color: '#5b21b6',
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.38,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
     });
-    this.shadowDisc = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.5, 28), this.shadowMat);
+    this.shadowDisc = new THREE.Mesh(new THREE.CircleGeometry(0.56, 28), this.shadowMat);
     this.shadowDisc.rotation.x = -Math.PI / 2;
-    this.shadowDisc.position.y = 0.025;
+    this.shadowDisc.position.y = 0.02;
 
-    // 1. Round Chubby Cyber-Gengar Body Orb (y = 0.28 to 1.12)
+    // 1. Wide Round Bulbous Gengar Body (y = 0.20 to 1.18)
     this.torsoGroup = new THREE.Group();
-    this.torsoGroup.position.set(0, 0.72, 0);
+    this.torsoGroup.position.set(0, 0.69, 0);
     this.scalePivot.add(this.torsoGroup);
 
-    const mainBody = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 20), bodyMat);
-    mainBody.scale.set(1.16, 0.96, 0.96);
-    this.torsoGroup.add(mainBody);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.5, 28, 22), gengarMat);
+    body.scale.set(1.12, 0.96, 1.0);
+    this.torsoGroup.add(body);
 
-    // Subtle spectral shadow-plasma outer Fresnel rim shell
-    const auraShell = new THREE.Mesh(new THREE.SphereGeometry(0.465, 20, 16), this.auraMat);
-    auraShell.scale.set(1.18, 0.99, 0.99);
-    this.torsoGroup.add(auraShell);
-
-    // Armored cyber collar/harness bands hinting tech-ghost construction
-    const ribMat = new THREE.MeshStandardMaterial({
-      color: '#2e1554',
-      emissive: '#ff2a55',
-      emissiveIntensity: 0.45,
-      roughness: 0.38,
-      metalness: 0.68,
-    });
-    for (const sx of [-1, 1] as const) {
-      const cheekFin = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.24, 5), darkArmorMat);
-      cheekFin.position.set(sx * 0.46, 0.04, -0.05);
-      cheekFin.rotation.z = -sx * 1.18;
-      cheekFin.rotation.y = sx * 0.25;
-      this.torsoGroup.add(cheekFin);
-
-      const cheekTrim = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.03), ribMat);
-      cheekTrim.position.set(sx * 0.44, -0.08, 0.16);
-      cheekTrim.rotation.z = sx * 0.35;
-      this.torsoGroup.add(cheekTrim);
-    }
-
-    // 2. Iconic Giant Swept Pointed Gengar Ears (visible front & back!)
-    const earOuterGeo = new THREE.ConeGeometry(0.19, 0.46, 5);
-    const earInnerGeo = new THREE.ConeGeometry(0.1, 0.28, 4);
+    // 2. Classic Wide, Broad Solid Purple Gengar Ears (NO pink inner triangles!)
     for (const side of [-1, 1] as const) {
       const earGroup = new THREE.Group();
-      earGroup.position.set(side * 0.31, 0.35, -0.02);
-      earGroup.rotation.z = -side * 0.5;
-      earGroup.rotation.x = -0.22;
+      earGroup.position.set(side * 0.36, 0.34, -0.02);
+      earGroup.rotation.z = -side * 0.62;
+      earGroup.rotation.x = -0.14;
 
-      const ear = new THREE.Mesh(earOuterGeo, bodyMat);
-      ear.scale.set(1.0, 1.0, 0.55);
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.44, 6), gengarMat);
+      ear.scale.set(0.95, 1.0, 0.58);
+      ear.position.y = 0.14;
       earGroup.add(ear);
 
-      // Glowing neon crimson inner ear accent (front + slight rear bleed)
-      const inner = new THREE.Mesh(earInnerGeo, this.eyeGlowMat);
-      inner.scale.set(0.95, 0.95, 0.38);
-      inner.position.set(0, -0.02, 0.055);
-      earGroup.add(inner);
-
-      const backStrip = new THREE.Mesh(
-        new THREE.BoxGeometry(0.032, 0.26, 0.025),
-        this.trimMat,
-      );
-      backStrip.position.set(0, 0.01, -0.068);
-      earGroup.add(backStrip);
+      // Subtle glowing cyber-seam running along outer back ear ridge only
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.28, 0.024), this.cyberAccentMat);
+      seam.position.set(side * 0.02, 0.12, -0.09);
+      seam.rotation.z = side * 0.18;
+      earGroup.add(seam);
 
       this.torsoGroup.add(earGroup);
     }
 
-    // 3. Iconic Row of Jagged Gengar Back/Crown Spikes (-Z rear view hero!)
-    const spikeSpecs: Array<{ y: number; z: number; h: number; r: number; tilt: number }> = [
-      { y: 0.42, z: -0.06, h: 0.2, r: 0.085, tilt: -0.35 },
-      { y: 0.34, z: -0.24, h: 0.24, r: 0.095, tilt: -0.82 },
-      { y: 0.19, z: -0.36, h: 0.22, r: 0.09, tilt: -1.2 },
-      { y: 0.01, z: -0.4, h: 0.2, r: 0.082, tilt: -1.52 },
-      { y: -0.15, z: -0.36, h: 0.17, r: 0.072, tilt: -1.85 },
+    // 3. Thick Wild Swept Hair Tufts on Forehead + Jagged Dorsal Back Spikes (-Z)
+    const tuftSpecs: Array<{ x: number; y: number; z: number; r: number; h: number; rx: number; rz: number }> = [
+      // Top forehead wild spikes (classic Gengar hair silhouette!)
+      { x: 0, y: 0.43, z: 0.04, r: 0.13, h: 0.28, rx: -0.35, rz: 0 },
+      { x: -0.15, y: 0.42, z: -0.04, r: 0.10, h: 0.23, rx: -0.5, rz: 0.22 },
+      { x: 0.15, y: 0.42, z: -0.04, r: 0.10, h: 0.23, rx: -0.5, rz: -0.22 },
+      // Jagged dorsal spine ridge running down the back
+      { x: 0, y: 0.36, z: -0.24, r: 0.12, h: 0.26, rx: -0.82, rz: 0 },
+      { x: 0, y: 0.21, z: -0.40, r: 0.115, h: 0.25, rx: -1.18, rz: 0 },
+      { x: 0, y: 0.03, z: -0.46, r: 0.105, h: 0.22, rx: -1.48, rz: 0 },
+      { x: 0, y: -0.14, z: -0.44, r: 0.09, h: 0.19, rx: -1.82, rz: 0 },
     ];
-    for (let i = 0; i < spikeSpecs.length; i += 1) {
-      const sp = spikeSpecs[i];
-      const spGroup = new THREE.Group();
-      spGroup.position.set(0, sp.y, sp.z);
-      spGroup.rotation.x = sp.tilt;
+    for (let i = 0; i < tuftSpecs.length; i += 1) {
+      const s = tuftSpecs[i];
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(s.r, s.h, 5), i >= 3 ? darkPurpleMat : gengarMat);
+      sp.position.set(s.x, s.y, s.z);
+      sp.rotation.set(s.rx, 0, s.rz);
+      sp.scale.set(0.85, 1.0, 1.15);
+      this.torsoGroup.add(sp);
 
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(sp.r, sp.h, 5), darkArmorMat);
-      cone.position.y = sp.h * 0.5;
-      cone.scale.set(0.75, 1.0, 1.15);
-      spGroup.add(cone);
-
-      const tip = new THREE.Mesh(
-        new THREE.ConeGeometry(sp.r * 0.55, sp.h * 0.42, 5),
-        i % 2 === 0 ? this.trimMat : this.eyeGlowMat,
-      );
-      tip.position.y = sp.h * 0.78;
-      tip.scale.set(0.75, 1.0, 1.15);
-      spGroup.add(tip);
-
-      this.torsoGroup.add(spGroup);
+      // Tiny glowing neon tip bead down the back spikes for subtle cyber flair
+      if (i >= 3) {
+        const node = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), this.cyberAccentMat);
+        node.position.set(s.x, s.y + Math.cos(s.rx) * s.h * 0.45, s.z + Math.sin(s.rx) * s.h * 0.45);
+        this.torsoGroup.add(node);
+      }
     }
 
-    // 4. Short Chunky Pointed Shadow Tail + Slipstream Wake (-Z)
+    // 4. Short Plump Conical Gengar Tail (-Z)
     this.tailGroup = new THREE.Group();
-    this.tailGroup.position.set(0, -0.22, -0.34);
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.46, 6), bodyMat);
-    tail.rotation.x = -2.05;
-    tail.position.set(0, -0.02, -0.18);
-    const tailTip = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.16, 6), this.trimMat);
-    tailTip.rotation.x = -2.05;
-    tailTip.position.set(0, 0.05, -0.36);
-    this.tailGroup.add(tail, tailTip);
+    this.tailGroup.position.set(0, -0.22, -0.39);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.44, 8), gengarMat);
+    tail.rotation.x = -2.18;
+    tail.position.set(0, -0.02, -0.16);
+    this.tailGroup.add(tail);
     this.torsoGroup.add(this.tailGroup);
 
-    const wakeGeo = new THREE.ConeGeometry(0.24, 0.85, 14, 1, true);
+    // Rear slipstream wake (hidden until running / dashing / double-jumping!)
+    const wakeGeo = new THREE.ConeGeometry(0.28, 0.9, 14, 1, true);
     wakeGeo.rotateX(Math.PI / 2);
-    wakeGeo.translate(0, 0, -0.44);
+    wakeGeo.translate(0, 0, -0.45);
     this.slipstreamMat = new THREE.MeshBasicMaterial({
       color: '#a855f7',
       transparent: true,
-      opacity: 0.2,
+      opacity: 0.0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
     this.slipstreamFlame = new THREE.Mesh(wakeGeo, this.slipstreamMat);
-    this.slipstreamFlame.position.set(0, -0.12, -0.26);
+    this.slipstreamFlame.position.set(0, -0.1, -0.28);
     this.torsoGroup.add(this.slipstreamFlame);
 
-    // 5. Stubby Clawed Shadow Arms
-    const armGeo = new THREE.CapsuleGeometry(0.095, 0.18, 4, 10);
-    const cuffGeo = new THREE.TorusGeometry(0.095, 0.015, 8, 16);
-    const clawGeo = new THREE.ConeGeometry(0.024, 0.095, 5);
+    // 5. Short Chunky Rounded Gengar Arms (thick shoulder tapering to flush 3-finger hand)
     const buildArm = (side: -1 | 1): THREE.Group => {
       const pivot = new THREE.Group();
-      pivot.position.set(side * 0.46, -0.02, 0.06);
+      pivot.position.set(side * 0.42, -0.02, 0.05);
 
-      const arm = new THREE.Mesh(armGeo, bodyMat);
-      arm.position.set(side * 0.05, -0.1, 0.04);
-      arm.rotation.z = side * 0.52;
-      arm.rotation.x = -0.32;
-      pivot.add(arm);
+      const armGroup = new THREE.Group();
+      armGroup.rotation.z = side * 0.82;
+      armGroup.rotation.x = -0.18;
 
-      const cuff = new THREE.Mesh(cuffGeo, this.trimMat);
-      cuff.rotation.x = Math.PI / 2;
-      cuff.position.set(side * 0.09, -0.18, 0.08);
-      pivot.add(cuff);
+      const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.105, 0.34, 12), gengarMat);
+      upperArm.position.y = -0.14;
+      armGroup.add(upperArm);
 
-      for (const f of [-1, 0, 1]) {
-        const claw = new THREE.Mesh(clawGeo, this.eyeGlowMat);
-        claw.position.set(side * 0.11 + f * 0.032, -0.25, 0.11);
-        claw.rotation.x = 2.65;
-        pivot.add(claw);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.105, 10, 10), gengarMat);
+      hand.position.y = -0.3;
+      armGroup.add(hand);
+
+      const fingerGeo = new THREE.ConeGeometry(0.036, 0.095, 6);
+      for (const [fx, fz, rz] of [
+        [-0.052, 0.02, 0.32],
+        [0, 0.035, 0],
+        [0.052, 0.02, -0.32],
+      ] as Array<[number, number, number]>) {
+        const finger = new THREE.Mesh(fingerGeo, gengarMat);
+        finger.position.set(fx, -0.37, fz);
+        finger.rotation.x = Math.PI - 0.15;
+        finger.rotation.z = rz;
+        armGroup.add(finger);
       }
+
+      pivot.add(armGroup);
       return pivot;
     };
     this.leftArmPivot = buildArm(-1);
     this.rightArmPivot = buildArm(1);
     this.torsoGroup.add(this.leftArmPivot, this.rightArmPivot);
 
-    // 6. Short Stubby Gengar Legs hovering slightly above the asphalt
-    const legGeo = new THREE.CapsuleGeometry(0.115, 0.12, 4, 10);
-    const footGeo = new THREE.BoxGeometry(0.2, 0.09, 0.28);
+    // 6. Wide Splayed Stubby Conical Gengar Legs + 3 Rounded Toes (flush on floor!)
     const buildLeg = (side: -1 | 1): THREE.Group => {
       const pivot = new THREE.Group();
-      pivot.position.set(side * 0.23, 0.36, 0.0);
+      pivot.position.set(side * 0.28, 0.36, 0.0);
 
-      const leg = new THREE.Mesh(legGeo, bodyMat);
-      leg.position.y = -0.12;
-      pivot.add(leg);
+      // Thick rounded thigh seamlessly tucking inside the lower torso
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.125, 0.3, 12), gengarMat);
+      thigh.position.set(side * 0.04, -0.16, 0.0);
+      thigh.rotation.z = side * 0.18;
+      pivot.add(thigh);
 
-      const foot = new THREE.Mesh(footGeo, darkArmorMat);
-      foot.position.set(0, -0.24, 0.04);
+      // Rounded foot pad + 3 chunky little purple toes
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), gengarMat);
+      foot.scale.set(1.05, 0.56, 1.32);
+      foot.position.set(side * 0.06, -0.30, 0.06);
       pivot.add(foot);
 
-      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.032, 0.29), this.trimMat);
-      sole.position.set(0, -0.285, 0.04);
-      pivot.add(sole);
-
+      const toeGeo = new THREE.SphereGeometry(0.046, 8, 8);
+      for (const tx of [-0.075, 0, 0.075]) {
+        const toe = new THREE.Mesh(toeGeo, gengarMat);
+        toe.position.set(side * 0.06 + tx, -0.315, 0.205);
+        toe.scale.set(0.95, 0.72, 1.2);
+        pivot.add(toe);
+      }
       return pivot;
     };
     this.leftLegPivot = buildLeg(-1);
     this.rightLegPivot = buildLeg(1);
     this.scalePivot.add(this.leftLegPivot, this.rightLegPivot);
 
-    // 7. Face Hologram Container (`headGroup.position.y > 1.0` preserved for unit tests!)
+    // 7. Face Overlay Container (`headGroup.position.y > 1.0` preserved for unit tests!)
     this.headGroup = new THREE.Group();
     this.headGroup.position.set(0, 1.04, 0.0);
     this.scalePivot.add(this.headGroup);
@@ -504,43 +513,20 @@ export class CyberMascot {
       map: this.visorTextures.idle,
       emissive: '#ffffff',
       emissiveMap: this.visorTextures.idle,
-      emissiveIntensity: 1.55,
+      emissiveIntensity: 0.92,
       transparent: true,
       depthWrite: false,
-      roughness: 0.15,
-      metalness: 0.05,
+      roughness: 0.6,
+      metalness: 0.0,
     });
 
-    // Transparent plane floating flush just ahead of the round front body surface
-    const visorScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.38), this.visorMaterial);
-    visorScreen.position.set(0, -0.28, 0.425);
+    // Transparent plane hugging the front center of the bulbous body (radius 0.5)
+    const visorScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.52), this.visorMaterial);
+    visorScreen.position.set(0, -0.28, 0.515);
     this.headGroup.add(visorScreen);
 
-    // 8. Slender broken cyber halo behind ears & 2 orbiting spirit motes
-    this.haloGroup = new THREE.Group();
-    this.haloGroup.position.set(0, 1.24, -0.18);
-    this.haloGroup.rotation.x = 0.52;
-    const haloArc = new THREE.Mesh(
-      new THREE.TorusGeometry(0.32, 0.014, 8, 28, Math.PI * 1.4),
-      this.trimMat,
-    );
-    this.haloGroup.add(haloArc);
-    this.scalePivot.add(this.haloGroup);
-
-    const wispGeo = new THREE.OctahedronGeometry(0.05, 0);
-    for (let i = 0; i < 2; i += 1) {
-      const wisp = new THREE.Mesh(
-        wispGeo,
-        new THREE.MeshBasicMaterial({
-          color: i === 0 ? '#ff2a55' : '#2ee6ff',
-        }),
-      );
-      this.scalePivot.add(wisp);
-      this.wisps.push({ mesh: wisp, phase: i * Math.PI, radius: 0.66 + i * 0.08 });
-    }
-
     // Pre-allocate pooled floor shockwave rings
-    const ringGeo = new THREE.RingGeometry(0.26, 0.42, 32);
+    const ringGeo = new THREE.RingGeometry(0.28, 0.44, 32);
     ringGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < MAX_SHOCKWAVE_RINGS; i += 1) {
       const material = new THREE.MeshBasicMaterial({
@@ -603,11 +589,11 @@ export class CyberMascot {
     this.bodyRoot.position.set(state.x, state.y, state.z);
     this.bodyRoot.rotation.y = state.yaw;
 
-    // Hover shadow halo on asphalt
+    // Ground contact shadow
     const airFactor = clamp(state.y / 4.0, 0, 1);
-    this.shadowDisc.position.set(state.x, 0.025, state.z);
-    this.shadowDisc.scale.setScalar(1 + Math.sin(elapsed * 3.8) * 0.06 - airFactor * 0.4);
-    this.shadowMat.opacity = (0.32 + Math.sin(elapsed * 4.2) * 0.06) * (1 - airFactor * 0.72);
+    this.shadowDisc.position.set(state.x, 0.02, state.z);
+    this.shadowDisc.scale.setScalar(1 - airFactor * 0.42);
+    this.shadowMat.opacity = 0.42 * (1 - airFactor * 0.72);
 
     // Squash & stretch spring
     if ((this.prevGrounded && !state.grounded) || state.jumpCount > this.prevJumpCount) {
@@ -641,27 +627,27 @@ export class CyberMascot {
     // Forward lean along velocity
     const horizSpeed = Math.hypot(state.vx, state.vz);
     const speedRatio = clamp(horizSpeed / 7.6, 0, 1.6);
-    const targetLean = speedRatio * 0.25 + (!state.grounded ? clamp(-state.vy * 0.014, -0.18, 0.22) : 0);
+    const targetLean = speedRatio * 0.24 + (!state.grounded ? clamp(-state.vy * 0.014, -0.18, 0.22) : 0);
     const leanLerp = safeDt > 0 ? 1 - Math.exp(-12 * safeDt) : 1;
     this.bodyRoot.rotation.x += (targetLean - this.bodyRoot.rotation.x) * leanLerp;
 
-    // Cheeky stomp-stride / floating bob
-    const hoverBob = Math.sin(elapsed * 3.4) * 0.04;
+    // Bouncy Gengar stomp stride & idle bounce
     if (state.grounded && horizSpeed > 0.3) {
-      this.stridePhase += safeDt * (7.2 + horizSpeed * 1.15);
-      const swing = Math.sin(this.stridePhase) * 0.62 * clamp(speedRatio, 0, 1);
+      this.stridePhase += safeDt * (7.5 + horizSpeed * 1.15);
+      const swing = Math.sin(this.stridePhase) * 0.56 * clamp(speedRatio, 0, 1);
       this.leftLegPivot.rotation.x = swing;
       this.rightLegPivot.rotation.x = -swing;
-      this.leftArmPivot.rotation.x = -swing * 0.7;
-      this.rightArmPivot.rotation.x = swing * 0.7;
-      this.torsoGroup.position.y = 0.72 + Math.abs(Math.cos(this.stridePhase)) * 0.04;
-      this.headGroup.position.y = 1.04 + Math.abs(Math.cos(this.stridePhase)) * 0.04;
+      this.leftArmPivot.rotation.x = -swing * 0.65;
+      this.rightArmPivot.rotation.x = swing * 0.65;
+      const hop = Math.abs(Math.cos(this.stridePhase)) * 0.042;
+      this.torsoGroup.position.y = 0.69 + hop;
+      this.headGroup.position.y = 1.04 + hop;
     } else if (!state.grounded) {
-      this.leftLegPivot.rotation.x = 0.42;
-      this.rightLegPivot.rotation.x = -0.32;
-      this.leftArmPivot.rotation.x = -0.78;
-      this.rightArmPivot.rotation.x = -0.78;
-      this.torsoGroup.position.y = 0.72;
+      this.leftLegPivot.rotation.x = 0.38;
+      this.rightLegPivot.rotation.x = -0.28;
+      this.leftArmPivot.rotation.x = -0.7;
+      this.rightArmPivot.rotation.x = -0.7;
+      this.torsoGroup.position.y = 0.69;
       this.headGroup.position.y = 1.04;
     } else {
       const idleAlpha = safeDt > 0 ? 1 - Math.exp(-10 * safeDt) : 1;
@@ -669,35 +655,26 @@ export class CyberMascot {
       this.rightLegPivot.rotation.x *= 1 - idleAlpha;
       this.leftArmPivot.rotation.x *= 1 - idleAlpha;
       this.rightArmPivot.rotation.x *= 1 - idleAlpha;
-      this.torsoGroup.position.y = 0.72 + hoverBob;
-      this.headGroup.position.y = 1.04 + hoverBob;
+      const bob = Math.sin(elapsed * 3.2) * 0.024;
+      this.torsoGroup.position.y = 0.69 + bob;
+      this.headGroup.position.y = 1.04 + bob;
     }
 
-    // Cheeky tail wag & halo spin
-    this.tailGroup.rotation.y = Math.sin(elapsed * (3.6 + speedRatio * 4.5)) * 0.24;
-    this.haloGroup.position.y = 1.24 + hoverBob * 0.9;
-    this.haloGroup.rotation.z = elapsed * 0.95;
+    // Cheeky tail wag
+    this.tailGroup.rotation.y = Math.sin(elapsed * (3.6 + speedRatio * 4.5)) * 0.28;
 
-    for (const w of this.wisps) {
-      const a = elapsed * 2.1 + w.phase;
-      w.mesh.position.set(
-        Math.cos(a) * w.radius,
-        0.74 + Math.sin(a * 2.0) * 0.22,
-        Math.sin(a) * (w.radius * 0.85),
-      );
-      w.mesh.rotation.y = elapsed * 3.8;
-    }
-
-    // Slipstream wake + shadow aura flare on dash / double-jump
+    // Subtle cyber back-spike pulse + dash slipstream flare
     const doubleBoost = !state.grounded && state.jumpCount >= 2;
     const dashing = speedRatio > 1.25;
-    const wakeScale = dashing ? 1.85 : doubleBoost ? 1.55 : 0.3 + speedRatio * 0.85;
-    this.slipstreamFlame.scale.set(0.85 + wakeScale * 0.2, 0.85 + wakeScale * 0.2, wakeScale);
-    this.slipstreamMat.color.set(dashing || doubleBoost ? '#ff2a55' : '#a855f7');
-    this.slipstreamMat.opacity = clamp(0.12 + wakeScale * 0.24, 0.1, 0.6);
-    this.auraMat.opacity = dashing ? 0.28 : 0.14 + Math.sin(elapsed * 4.0) * 0.03;
-    this.trimMat.emissiveIntensity = dashing ? 2.4 : 1.45 + 0.2 * Math.sin(elapsed * 3.8);
-    this.eyeGlowMat.emissiveIntensity = dashing ? 2.6 : 1.6;
+    this.cyberAccentMat.emissiveIntensity = dashing ? 2.4 : 0.95 + 0.35 * Math.sin(elapsed * 3.2);
+    if (dashing || doubleBoost || speedRatio > 0.6) {
+      const wakeScale = dashing ? 1.8 : doubleBoost ? 1.5 : (speedRatio - 0.5) * 0.85;
+      this.slipstreamFlame.scale.set(0.9 + wakeScale * 0.15, 0.9 + wakeScale * 0.15, wakeScale);
+      this.slipstreamMat.color.set(dashing || doubleBoost ? '#ff2a55' : '#a855f7');
+      this.slipstreamMat.opacity = clamp(wakeScale * 0.24, 0, 0.55);
+    } else {
+      this.slipstreamMat.opacity = 0;
+    }
 
     // Face expression (`idle`, `blink`, `wide`)
     let nextVisor: VisorExpression = 'idle';
@@ -715,7 +692,7 @@ export class CyberMascot {
       this.visorMaterial.needsUpdate = true;
     }
     this.visorMaterial.emissiveIntensity =
-      state.expression === 'warp' ? 2.1 + 0.4 * Math.sin(elapsed * 40) : nextVisor === 'wide' ? 1.8 : 1.55;
+      state.expression === 'warp' ? 1.55 : nextVisor === 'wide' ? 1.15 : 0.92;
 
     // Pooled floor shockwaves
     if (safeDt > 0) {
