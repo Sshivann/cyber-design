@@ -27,103 +27,161 @@ function clamp(value: number, min: number, max: number): number {
 
 function createVisorTexture(mode: VisorExpression): THREE.Texture {
   return createCanvasTexture(256, 128, (ctx, w, h) => {
-    ctx.fillStyle = '#05060d';
+    // Deep smoked-void glass behind the spectral hood
+    ctx.fillStyle = '#03080e';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle glass grid & scanline sheen
-    ctx.fillStyle = 'rgba(0, 240, 255, 0.05)';
-    for (let y = 0; y < h; y += 6) {
+    // Fine CRT scanlines
+    ctx.fillStyle = 'rgba(46, 230, 255, 0.06)';
+    for (let y = 0; y < h; y += 5) {
       ctx.fillRect(0, y, w, 2);
     }
 
-    const eyeY = 54;
-    const leftEyeX = 68;
-    const rightEyeX = w - 68;
-    const coral = mode === 'wide' ? '#ff3b6b' : '#ff2a55';
-    const hotCore = '#ffd6e2';
+    const eyeY = 56;
+    const leftEyeX = 72;
+    const rightEyeX = w - 72;
+    const ghostCyan = mode === 'wide' ? '#ff3b6b' : '#2ee6ff';
+    const hotCore = '#e8fcff';
 
     ctx.save();
-    ctx.shadowColor = coral;
-    ctx.shadowBlur = mode === 'wide' ? 18 : 12;
-    ctx.strokeStyle = coral;
-    ctx.fillStyle = coral;
+    ctx.shadowColor = ghostCyan;
+    ctx.shadowBlur = mode === 'wide' ? 22 : 14;
+    ctx.strokeStyle = ghostCyan;
+    ctx.fillStyle = ghostCyan;
 
     if (mode === 'blink') {
-      // Crisp cyber blink slits (- w -)
-      ctx.lineWidth = 8;
+      // Narrow spectral scan-slits
+      ctx.lineWidth = 7;
       ctx.lineCap = 'round';
       for (const ex of [leftEyeX, rightEyeX]) {
         ctx.beginPath();
-        ctx.moveTo(ex - 22, eyeY + 2);
-        ctx.lineTo(ex + 22, eyeY + 2);
+        ctx.moveTo(ex - 26, eyeY + 2);
+        ctx.lineTo(ex + 26, eyeY + 2);
         ctx.stroke();
       }
     } else {
-      const rx = mode === 'wide' ? 25 : 21;
-      const ry = mode === 'wide' ? 27 : 22;
+      const rx = mode === 'wide' ? 28 : 22;
+      const ry = mode === 'wide' ? 30 : 24;
 
       for (const ex of [leftEyeX, rightEyeX]) {
-        // Outer glowing 'o' ring
-        ctx.lineWidth = mode === 'wide' ? 8 : 7;
+        // Hollow spectral ghost eyes
+        ctx.fillStyle = ghostCyan;
         ctx.beginPath();
         ctx.ellipse(ex, eyeY, rx, ry, 0, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.fill();
 
-        // Inner neon core highlight
+        // Sharp inner iris glint
+        ctx.fillStyle = '#03080e';
+        ctx.beginPath();
+        ctx.ellipse(ex, eyeY + 2, rx * 0.42, ry * 0.46, 0, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.fillStyle = hotCore;
         ctx.beginPath();
-        ctx.ellipse(ex - 5, eyeY - 6, 4.5, 4.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(ex - 6, eyeY - 7, 5, 5, 0, 0, Math.PI * 2);
         ctx.fill();
 
         if (mode === 'wide') {
-          ctx.strokeStyle = '#00f0ff';
-          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = '#2ee6ff';
+          ctx.lineWidth = 3;
           ctx.beginPath();
           ctx.ellipse(ex, eyeY, rx + 7, ry + 7, 0, 0, Math.PI * 2);
           ctx.stroke();
-          ctx.strokeStyle = coral;
+          ctx.strokeStyle = ghostCyan;
         }
       }
     }
 
-    // Glowing coral-crimson 'w' cyber mouth
-    ctx.strokeStyle = coral;
-    ctx.lineWidth = mode === 'wide' ? 7 : 6;
+    // Subtle spectral chevron glitch mouth rune
+    ctx.strokeStyle = mode === 'wide' ? '#ff3b6b' : '#2ee6ff';
+    ctx.lineWidth = 4;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const mw = mode === 'wide' ? 28 : 24;
-    const my = 92;
+    const my = 97;
     ctx.beginPath();
-    ctx.moveTo(w * 0.5 - mw, my - 5);
-    ctx.lineTo(w * 0.5 - mw * 0.45, my + 8);
-    ctx.lineTo(w * 0.5, my - 2);
-    ctx.lineTo(w * 0.5 + mw * 0.45, my + 8);
-    ctx.lineTo(w * 0.5 + mw, my - 5);
+    ctx.moveTo(w * 0.5 - 20, my);
+    ctx.lineTo(w * 0.5 - 8, my + (mode === 'wide' ? 9 : 5));
+    ctx.lineTo(w * 0.5, my - 3);
+    ctx.lineTo(w * 0.5 + 8, my + (mode === 'wide' ? 9 : 5));
+    ctx.lineTo(w * 0.5 + 20, my);
     ctx.stroke();
 
     ctx.restore();
   });
 }
 
+function createGhostShroudTexture(): THREE.Texture {
+  return createCanvasTexture(256, 256, (ctx, w, h) => {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#102433');
+    g.addColorStop(0.55, '#0b1824');
+    g.addColorStop(0.85, '#133142');
+    g.addColorStop(1, '#2ee6ff');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle cybernetic circuit seams running down the shroud
+    ctx.strokeStyle = 'rgba(46, 230, 255, 0.35)';
+    ctx.lineWidth = 2;
+    for (let x = 24; x < w; x += 44) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255, 62, 108, 0.22)';
+    ctx.fillRect(0, h - 18, w, 6);
+    ctx.fillStyle = 'rgba(46, 230, 255, 0.55)';
+    ctx.fillRect(0, h - 8, w, 8);
+  });
+}
+
+function buildFlutedShroudGeometry(): THREE.BufferGeometry {
+  // Fluted spectral cloak flaring gracefully from shoulders (y=0.92) to jagged hem (y=0.20)
+  const geo = new THREE.CylinderGeometry(0.24, 0.44, 0.78, 28, 8, true);
+  geo.translate(0, 0.58, 0);
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const t = clamp((0.97 - y) / 0.78, 0, 1); // 0 top, 1 hem
+    const ang = Math.atan2(z, x);
+    // Undulating ghostly pleats + jagged hem points
+    const ripple = Math.sin(ang * 5) * 0.045 * t;
+    const scale = 1 + ripple;
+    const jag = Math.abs(Math.sin(ang * 2.5)) * 0.095 * Math.pow(t, 2);
+    pos.setXYZ(i, x * scale, y - jag, z * scale * 0.92);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /**
- * Stylized ~1.45m cyber-runner mascot featuring a matte dark-graphite chassis,
- * chamfered visor with procedural `o w o` coral-crimson optic textures,
- * twin rear thruster nozzles, squash-stretch landing springs, and pooled floor shockwaves.
+ * Floating ~1.48m holographic Cyber Ghost featuring a translucent fluted spectral
+ * shroud, glowing spine core, hooded dark visor with animated spirit eyes,
+ * detached floating clawed hands, tilted neon halo ring, orbiting spirit wisps,
+ * rippling cloak tail tendrils, and pooled floor shockwave rings.
  */
 export class CyberMascot {
   public readonly group: THREE.Group;
   public readonly bodyRoot: THREE.Group;
 
   private readonly scalePivot: THREE.Group;
-  private readonly torsoGroup: THREE.Group;
+  private readonly shroudGroup: THREE.Group;
   private readonly headGroup: THREE.Group;
   private readonly leftArmPivot: THREE.Group;
   private readonly rightArmPivot: THREE.Group;
-  private readonly leftLegPivot: THREE.Group;
-  private readonly rightLegPivot: THREE.Group;
-  private readonly thrusterFlames: THREE.Mesh[] = [];
-  private readonly thrusterNozzleMat: THREE.MeshStandardMaterial;
-  private readonly chestCoreMat: THREE.MeshStandardMaterial;
+  private readonly tailTendrils: THREE.Mesh[] = [];
+  private readonly haloGroup: THREE.Group;
+  private readonly wispGroup: THREE.Group;
+  private readonly wisps: Array<{ mesh: THREE.Mesh; phase: number; radius: number }> = [];
+  private readonly slipstreamFlame: THREE.Mesh;
+  private readonly slipstreamMat: THREE.MeshBasicMaterial;
+  private readonly soulCoreMat: THREE.MeshStandardMaterial;
+  private readonly spineMat: THREE.MeshBasicMaterial;
+  private readonly trimMat: THREE.MeshStandardMaterial;
+  private readonly shroudMat: THREE.MeshStandardMaterial;
   private readonly shadowDisc: THREE.Mesh;
   private readonly shadowMat: THREE.MeshBasicMaterial;
 
@@ -139,7 +197,6 @@ export class CyberMascot {
   private scaleVelY = 0;
   private prevGrounded = true;
   private prevJumpCount = 0;
-  private stridePhase = 0;
   private disposed = false;
 
   constructor() {
@@ -156,182 +213,174 @@ export class CyberMascot {
     this.ringGroup = new THREE.Group();
     this.ringGroup.name = 'CyberMascotShockwaves';
 
-    // Materials
-    const armorMat = new THREE.MeshStandardMaterial({
-      color: '#11131f',
-      roughness: 0.42,
-      metalness: 0.48,
-    });
-    const darkJointMat = new THREE.MeshStandardMaterial({
-      color: '#090b13',
-      roughness: 0.62,
-      metalness: 0.35,
-    });
-    const trimCyanMat = new THREE.MeshStandardMaterial({
-      color: '#00f0ff',
-      emissive: '#00f0ff',
-      emissiveIntensity: 1.35,
+    // Spectral materials
+    const shroudTex = createGhostShroudTexture();
+    this.shroudMat = new THREE.MeshStandardMaterial({
+      color: '#183042',
+      map: shroudTex,
+      emissive: '#144c63',
+      emissiveMap: shroudTex,
+      emissiveIntensity: 0.72,
       roughness: 0.25,
-      metalness: 0.2,
-    });
-    this.chestCoreMat = new THREE.MeshStandardMaterial({
-      color: '#ff2a55',
-      emissive: '#ff2a55',
-      emissiveIntensity: 1.4,
-      roughness: 0.2,
-      metalness: 0.15,
-    });
-    this.thrusterNozzleMat = new THREE.MeshStandardMaterial({
-      color: '#00f0ff',
-      emissive: '#00f0ff',
-      emissiveIntensity: 1.5,
-      roughness: 0.2,
-      metalness: 0.2,
-    });
-
-    // Contact shadow halo on floor (y = 0.02)
-    this.shadowMat = new THREE.MeshBasicMaterial({
-      color: '#00f0ff',
+      metalness: 0.55,
       transparent: true,
-      opacity: 0.24,
-      depthWrite: false,
+      opacity: 0.84,
+      side: THREE.DoubleSide,
     });
-    this.shadowDisc = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), this.shadowMat);
+    const darkCowlMat = new THREE.MeshStandardMaterial({
+      color: '#0a121b',
+      roughness: 0.36,
+      metalness: 0.65,
+    });
+    this.trimMat = new THREE.MeshStandardMaterial({
+      color: '#2ee6ff',
+      emissive: '#2ee6ff',
+      emissiveIntensity: 1.45,
+      roughness: 0.2,
+      metalness: 0.25,
+    });
+    this.soulCoreMat = new THREE.MeshStandardMaterial({
+      color: '#ff3b6b',
+      emissive: '#ff2a55',
+      emissiveIntensity: 1.8,
+      roughness: 0.15,
+    });
+    this.spineMat = new THREE.MeshBasicMaterial({
+      color: '#2ee6ff',
+      transparent: true,
+      opacity: 0.9,
+    });
+
+    // Ethereal hover halo on deck (y = 0.025)
+    this.shadowMat = new THREE.MeshBasicMaterial({
+      color: '#2ee6ff',
+      transparent: true,
+      opacity: 0.3,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.shadowDisc = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.44, 28), this.shadowMat);
     this.shadowDisc.rotation.x = -Math.PI / 2;
-    this.shadowDisc.position.y = 0.02;
+    this.shadowDisc.position.y = 0.025;
 
-    // Legs (y = 0.0 to 0.56)
-    const legGeo = new THREE.CapsuleGeometry(0.08, 0.24, 4, 10);
-    const bootGeo = new THREE.BoxGeometry(0.18, 0.12, 0.28);
-    const soleStripGeo = new THREE.BoxGeometry(0.19, 0.03, 0.29);
+    // 1. Floating fluted spectral cloak & glowing inner soul core
+    this.shroudGroup = new THREE.Group();
+    this.scalePivot.add(this.shroudGroup);
 
-    const buildLeg = (side: -1 | 1): THREE.Group => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.145, 0.56, 0);
+    const cloak = new THREE.Mesh(buildFlutedShroudGeometry(), this.shroudMat);
+    this.shroudGroup.add(cloak);
 
-      const thigh = new THREE.Mesh(legGeo, armorMat);
-      thigh.position.y = -0.22;
-      pivot.add(thigh);
+    // Shoulder mantle collar hugging upper cloak
+    const mantle = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.06, 10, 24), darkCowlMat);
+    mantle.rotation.x = Math.PI / 2;
+    mantle.position.y = 0.93;
+    this.shroudGroup.add(mantle);
 
-      const boot = new THREE.Mesh(bootGeo, darkJointMat);
-      boot.position.set(0, -0.49, 0.03);
-      pivot.add(boot);
+    const collarGlow = new THREE.Mesh(new THREE.TorusGeometry(0.275, 0.015, 8, 28), this.trimMat);
+    collarGlow.rotation.x = Math.PI / 2;
+    collarGlow.position.y = 0.95;
+    this.shroudGroup.add(collarGlow);
 
-      const sole = new THREE.Mesh(soleStripGeo, trimCyanMat);
-      sole.position.set(0, -0.545, 0.03);
-      pivot.add(sole);
+    // Inner floating soul-core heart visible under the translucent mantle
+    const soulCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), this.soulCoreMat);
+    soulCore.position.set(0, 0.68, 0.04);
+    this.shroudGroup.add(soulCore);
 
-      return pivot;
-    };
-
-    this.leftLegPivot = buildLeg(-1);
-    this.rightLegPivot = buildLeg(1);
-    this.scalePivot.add(this.leftLegPivot, this.rightLegPivot);
-
-    // Armored Torso (y = 0.56 to 0.98)
-    this.torsoGroup = new THREE.Group();
-    this.torsoGroup.position.set(0, 0.76, 0);
-    this.scalePivot.add(this.torsoGroup);
-
-    const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.18, 6, 14), armorMat);
-    chest.scale.set(1.08, 1.0, 0.88);
-    this.torsoGroup.add(chest);
-
-    const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.26), armorMat);
-    chestPlate.position.set(0, 0.04, 0.08);
-    this.torsoGroup.add(chestPlate);
-
-    const chestCore = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.055, 0.05), this.chestCoreMat);
-    chestCore.position.set(0, 0.06, 0.21);
-    this.torsoGroup.add(chestCore);
-
-    const waistBelt = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 0.08, 12), darkJointMat);
-    waistBelt.position.set(0, -0.15, 0);
-    this.torsoGroup.add(waistBelt);
-
-    // Shoulder pauldrons & articulated arms
-    const pauldronGeo = new THREE.BoxGeometry(0.14, 0.11, 0.2);
-    const armGeo = new THREE.CapsuleGeometry(0.062, 0.22, 4, 8);
-    const cuffGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.04, 10);
-
-    const buildArm = (side: -1 | 1): THREE.Group => {
-      const pivot = new THREE.Group();
-      pivot.position.set(side * 0.28, 0.13, 0);
-
-      const pauldron = new THREE.Mesh(pauldronGeo, armorMat);
-      pauldron.rotation.z = -side * 0.24;
-      pivot.add(pauldron);
-
-      const arm = new THREE.Mesh(armGeo, darkJointMat);
-      arm.position.set(side * 0.02, -0.18, 0);
-      pivot.add(arm);
-
-      const cuff = new THREE.Mesh(cuffGeo, trimCyanMat);
-      cuff.position.set(side * 0.02, -0.3, 0);
-      pivot.add(cuff);
-
-      return pivot;
-    };
-
-    this.leftArmPivot = buildArm(-1);
-    this.rightArmPivot = buildArm(1);
-    this.torsoGroup.add(this.leftArmPivot, this.rightArmPivot);
-
-    // Twin Rear Thruster Pack (faces -Z)
-    const packBody = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.25, 0.16), darkJointMat);
-    packBody.position.set(0, 0.04, -0.2);
-    this.torsoGroup.add(packBody);
-
-    const nozzleGeo = new THREE.CylinderGeometry(0.052, 0.068, 0.1, 12);
-    const flameGeo = new THREE.ConeGeometry(0.058, 0.34, 12);
-    // Translate flame geometry so tip scales downward from the nozzle exit cleanly
-    flameGeo.translate(0, -0.17, 0);
-
-    for (const side of [-1, 1] as const) {
-      const nozzle = new THREE.Mesh(nozzleGeo, armorMat);
-      nozzle.position.set(side * 0.088, -0.07, -0.24);
-      nozzle.rotation.x = -0.34;
-      this.torsoGroup.add(nozzle);
-
-      const nozzleGlow = new THREE.Mesh(
-        new THREE.TorusGeometry(0.05, 0.014, 8, 16),
-        this.thrusterNozzleMat,
+    // Vertical cyber-spine rune bars down the back (-Z) so rear view reads unmistakable
+    for (let i = 0; i < 4; i += 1) {
+      const seg = new THREE.Mesh(
+        new THREE.BoxGeometry(0.055 - i * 0.008, 0.085, 0.025),
+        this.spineMat,
       );
-      nozzleGlow.rotation.x = Math.PI / 2 - 0.34;
-      nozzleGlow.position.set(side * 0.088, -0.11, -0.255);
-      this.torsoGroup.add(nozzleGlow);
-
-      const flameMat = new THREE.MeshBasicMaterial({
-        color: side === -1 ? '#00f0ff' : '#ff2a55',
-        transparent: true,
-        opacity: 0.72,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const flame = new THREE.Mesh(flameGeo, flameMat);
-      flame.position.set(side * 0.088, -0.11, -0.255);
-      flame.rotation.x = -0.34;
-      this.torsoGroup.add(flame);
-      this.thrusterFlames.push(flame);
+      seg.position.set(0, 0.84 - i * 0.13, -0.26 - i * 0.032);
+      this.shroudGroup.add(seg);
     }
 
-    // Chamfered Head & Visor (`~y = 0.96 to 1.45m`)
+    // 5 rippling spectral cloak tail tendrils around lower hem (hover cleanly above asphalt)
+    const tailGeo = new THREE.ConeGeometry(0.085, 0.28, 6);
+    tailGeo.rotateX(Math.PI);
+    tailGeo.translate(0, -0.1, 0);
+    for (let i = 0; i < 5; i += 1) {
+      const ang = (i / 5) * Math.PI * 2 + Math.PI * 0.1;
+      const tailMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? '#2ee6ff' : '#124a5e',
+        transparent: true,
+        opacity: i % 2 === 0 ? 0.56 : 0.72,
+        depthWrite: false,
+      });
+      const tail = new THREE.Mesh(tailGeo, tailMat);
+      tail.position.set(Math.sin(ang) * 0.3, 0.3, Math.cos(ang) * 0.28);
+      this.shroudGroup.add(tail);
+      this.tailTendrils.push(tail);
+    }
+
+    // Rear spectral slipstream wake flaring behind when gliding / dashing
+    const wakeGeo = new THREE.ConeGeometry(0.24, 0.85, 14, 1, true);
+    wakeGeo.rotateX(Math.PI / 2);
+    wakeGeo.translate(0, 0, -0.44);
+    this.slipstreamMat = new THREE.MeshBasicMaterial({
+      color: '#2ee6ff',
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.slipstreamFlame = new THREE.Mesh(wakeGeo, this.slipstreamMat);
+    this.slipstreamFlame.position.set(0, 0.62, -0.16);
+    this.shroudGroup.add(this.slipstreamFlame);
+
+    // 2. Detached Floating Spectral Hands (hover beside the cloak)
+    const buildHand = (side: -1 | 1): THREE.Group => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.44, 0.72, 0.08);
+
+      const palm = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), darkCowlMat);
+      palm.scale.set(0.85, 1.15, 0.7);
+      pivot.add(palm);
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.012, 8, 18), this.trimMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.02;
+      pivot.add(ring);
+
+      // 3 floating spectral claw tips
+      const clawGeo = new THREE.ConeGeometry(0.018, 0.11, 5);
+      for (const f of [-1, 0, 1]) {
+        const claw = new THREE.Mesh(clawGeo, this.spineMat);
+        claw.position.set(f * 0.036, -0.09, 0.035);
+        claw.rotation.x = 2.6;
+        pivot.add(claw);
+      }
+      return pivot;
+    };
+
+    this.leftArmPivot = buildHand(-1);
+    this.rightArmPivot = buildHand(1);
+    this.shroudGroup.add(this.leftArmPivot, this.rightArmPivot);
+
+    // 3. Hooded Spectral Head & Smoked Glass Visor (position.y > 1.0 preserved for tests!)
     this.headGroup = new THREE.Group();
-    this.headGroup.position.set(0, 1.15, 0.02);
+    this.headGroup.position.set(0, 1.14, 0.02);
     this.scalePivot.add(this.headGroup);
 
-    const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.42), armorMat);
-    this.headGroup.add(helmet);
+    // Outer pointed cyber-ronin hood shell
+    const hood = new THREE.Mesh(new THREE.ConeGeometry(0.31, 0.46, 10), darkCowlMat);
+    hood.position.set(0, 0.04, -0.05);
+    hood.rotation.x = -0.34;
+    this.headGroup.add(hood);
 
-    const crownTrim = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.05, 0.44), darkJointMat);
-    crownTrim.position.set(0, 0.17, 0);
-    this.headGroup.add(crownTrim);
+    const hoodBase = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), darkCowlMat);
+    hoodBase.scale.set(1.04, 0.94, 0.92);
+    hoodBase.position.set(0, 0.0, -0.02);
+    this.headGroup.add(hoodBase);
 
-    // Visor bezel + recessed curved/chamfered `o w o` screen facing +Z
-    const visorBezel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.06), darkJointMat);
-    visorBezel.position.set(0, -0.01, 0.2);
-    this.headGroup.add(visorBezel);
+    // Glowing hood edge rim framing the dark visor opening
+    const hoodRim = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.014, 8, 28), this.trimMat);
+    hoodRim.position.set(0, -0.01, 0.19);
+    this.headGroup.add(hoodRim);
 
+    // Recessed visor PlaneGeometry (keeps exact contract for visor CanvasTexture tests)
     this.visorTextures = {
       idle: createVisorTexture('idle'),
       blink: createVisorTexture('blink'),
@@ -341,30 +390,54 @@ export class CyberMascot {
       map: this.visorTextures.idle,
       emissive: '#ffffff',
       emissiveMap: this.visorTextures.idle,
-      emissiveIntensity: 1.25,
-      roughness: 0.15,
-      metalness: 0.1,
+      emissiveIntensity: 1.55,
+      roughness: 0.12,
+      metalness: 0.15,
     });
 
-    const visorScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.19), this.visorMaterial);
-    visorScreen.position.set(0, -0.01, 0.233);
+    const visorScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.17), this.visorMaterial);
+    visorScreen.position.set(0, -0.01, 0.212);
     this.headGroup.add(visorScreen);
 
-    // Swept-back cyber ear/antenna fins bringing top height to ~1.45m
-    const finGeo = new THREE.BoxGeometry(0.05, 0.2, 0.12);
-    const finTipGeo = new THREE.BoxGeometry(0.055, 0.05, 0.125);
+    // Twin swept spectral wisp horns rising cleanly to ~1.48m total height
+    const hornGeo = new THREE.ConeGeometry(0.03, 0.18, 6);
     for (const side of [-1, 1] as const) {
-      const fin = new THREE.Mesh(finGeo, armorMat);
-      fin.position.set(side * 0.24, 0.19, -0.04);
-      fin.rotation.x = -0.25;
-      fin.rotation.z = -side * 0.14;
-      this.headGroup.add(fin);
+      const horn = new THREE.Mesh(hornGeo, this.trimMat);
+      horn.position.set(side * 0.18, 0.16, -0.06);
+      horn.rotation.x = -0.52;
+      horn.rotation.z = -side * 0.34;
+      this.headGroup.add(horn);
+    }
 
-      const tip = new THREE.Mesh(finTipGeo, trimCyanMat);
-      tip.position.set(side * 0.252, 0.275, -0.06);
-      tip.rotation.x = -0.25;
-      tip.rotation.z = -side * 0.14;
-      this.headGroup.add(tip);
+    // 4. Tilted broken neon Ghost Halo hovering behind hood
+    this.haloGroup = new THREE.Group();
+    this.haloGroup.position.set(0, 1.22, -0.15);
+    this.haloGroup.rotation.x = 0.56;
+    const haloArcA = new THREE.Mesh(
+      new THREE.TorusGeometry(0.26, 0.016, 8, 28, Math.PI * 1.45),
+      this.trimMat,
+    );
+    const haloArcB = new THREE.Mesh(
+      new THREE.TorusGeometry(0.22, 0.01, 8, 24, Math.PI * 1.1),
+      this.soulCoreMat,
+    );
+    haloArcB.rotation.z = Math.PI;
+    this.haloGroup.add(haloArcA, haloArcB);
+    this.scalePivot.add(this.haloGroup);
+
+    // 5. Two tiny orbiting spirit wisps / data motes around the cloak
+    this.wispGroup = new THREE.Group();
+    this.scalePivot.add(this.wispGroup);
+    const wispGeo = new THREE.OctahedronGeometry(0.048, 0);
+    for (let i = 0; i < 2; i += 1) {
+      const mesh = new THREE.Mesh(
+        wispGeo,
+        new THREE.MeshBasicMaterial({
+          color: i === 0 ? '#2ee6ff' : '#ff3b6b',
+        }),
+      );
+      this.wispGroup.add(mesh);
+      this.wisps.push({ mesh, phase: i * Math.PI, radius: 0.56 + i * 0.08 });
     }
 
     // Pre-allocate pooled floor shockwave rings
@@ -372,7 +445,7 @@ export class CyberMascot {
     ringGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < MAX_SHOCKWAVE_RINGS; i += 1) {
       const material = new THREE.MeshBasicMaterial({
-        color: '#00f0ff',
+        color: '#2ee6ff',
         transparent: true,
         opacity: 0,
         blending: THREE.AdditiveBlending,
@@ -397,12 +470,12 @@ export class CyberMascot {
   }
 
   /**
-   * Spawns a pooled expanding cyber shockwave ring on the deck at `(x, z)`.
+   * Spawns a pooled expanding spectral shockwave ring on the deck at `(x, z)`.
    */
   public spawnLandingRing(
     x: number,
     z: number,
-    color: THREE.ColorRepresentation = '#00f0ff',
+    color: THREE.ColorRepresentation = '#2ee6ff',
   ): void {
     if (this.disposed) {
       return;
@@ -418,15 +491,15 @@ export class CyberMascot {
     slot.endScale = 3.6;
 
     slot.material.color.set(color);
-    slot.material.opacity = 0.92;
+    slot.material.opacity = 0.9;
     slot.mesh.position.set(x, 0.035, z);
     slot.mesh.scale.setScalar(slot.startScale);
     slot.mesh.visible = true;
   }
 
   /**
-   * Updates mascot transform, squash/stretch spring, thruster flare,
-   * procedural `o w o` visor expression, limb stride, and pooled shockwave rings.
+   * Updates Cyber Ghost hover glide, squash/stretch spring, cloak ripples,
+   * floating hands, halo rotation, spirit wisps, visor expression, and shockwaves.
    */
   public update(dt: number, elapsed: number, state: PlayerState): void {
     if (this.disposed) {
@@ -439,11 +512,11 @@ export class CyberMascot {
     this.bodyRoot.position.set(state.x, state.y, state.z);
     this.bodyRoot.rotation.y = state.yaw;
 
-    // Track contact shadow on y = 0
+    // Hover contact ring halo on y = 0
     const airFactor = clamp(state.y / 4.0, 0, 1);
-    this.shadowDisc.position.set(state.x, 0.02, state.z);
-    this.shadowDisc.scale.setScalar(1 - airFactor * 0.45);
-    this.shadowMat.opacity = 0.28 * (1 - airFactor * 0.72);
+    this.shadowDisc.position.set(state.x, 0.025, state.z);
+    this.shadowDisc.scale.setScalar(1 + Math.sin(elapsed * 3.5) * 0.06 - airFactor * 0.38);
+    this.shadowMat.opacity = (0.28 + Math.sin(elapsed * 4.2) * 0.06) * (1 - airFactor * 0.7);
 
     // Squash & stretch triggers on jump/double-jump/land
     if ((this.prevGrounded && !state.grounded) || state.jumpCount > this.prevJumpCount) {
@@ -474,58 +547,65 @@ export class CyberMascot {
     const scaleXZ = 1 / Math.sqrt(Math.max(0.5, this.scaleY));
     this.scalePivot.scale.set(scaleXZ, this.scaleY, scaleXZ);
 
-    // Velocity-driven forward lean & subtle idle bob
+    // Velocity-driven ethereal glide lean + bob
     const horizSpeed = Math.hypot(state.vx, state.vz);
-    const speedRatio = clamp(horizSpeed / 7.6, 0, 1.2);
-    const targetLean = speedRatio * 0.26 + (!state.grounded ? clamp(-state.vy * 0.014, -0.18, 0.22) : 0);
+    const speedRatio = clamp(horizSpeed / 7.6, 0, 1.6);
+    const targetLean = speedRatio * 0.28 + (!state.grounded ? clamp(-state.vy * 0.015, -0.18, 0.24) : 0);
     const leanLerp = safeDt > 0 ? 1 - Math.exp(-12 * safeDt) : 1;
     this.bodyRoot.rotation.x += (targetLean - this.bodyRoot.rotation.x) * leanLerp;
 
-    // Stride limb animation
-    if (state.grounded && horizSpeed > 0.3) {
-      this.stridePhase += safeDt * (6.5 + horizSpeed * 1.15);
-      const swing = Math.sin(this.stridePhase) * 0.68 * clamp(speedRatio, 0, 1);
-      this.leftLegPivot.rotation.x = swing;
-      this.rightLegPivot.rotation.x = -swing;
-      this.leftArmPivot.rotation.x = -swing * 0.85;
-      this.rightArmPivot.rotation.x = swing * 0.85;
-      this.torsoGroup.position.y = 0.76 + Math.abs(Math.cos(this.stridePhase)) * 0.035;
-    } else if (!state.grounded) {
-      this.leftLegPivot.rotation.x = 0.38;
-      this.rightLegPivot.rotation.x = -0.28;
-      this.leftArmPivot.rotation.x = -0.65;
-      this.rightArmPivot.rotation.x = -0.65;
-      this.torsoGroup.position.y = 0.76;
-    } else {
-      const idleAlpha = safeDt > 0 ? 1 - Math.exp(-10 * safeDt) : 1;
-      this.leftLegPivot.rotation.x *= 1 - idleAlpha;
-      this.rightLegPivot.rotation.x *= 1 - idleAlpha;
-      this.leftArmPivot.rotation.x *= 1 - idleAlpha;
-      this.rightArmPivot.rotation.x *= 1 - idleAlpha;
-      this.torsoGroup.position.y = 0.76 + Math.sin(elapsed * 3.1) * 0.018;
+    // Gentle weightless levitation bob for the shroud & head
+    const hoverBob = Math.sin(elapsed * 3.1) * 0.055;
+    this.shroudGroup.position.y = hoverBob;
+    this.headGroup.position.y = 1.14 + hoverBob * 1.15;
+
+    // Detached spectral hands glide back when moving fast, flare open airborne
+    const handSweep = state.grounded ? -speedRatio * 0.35 : -0.7;
+    this.leftArmPivot.position.y = 0.72 + Math.sin(elapsed * 3.4 + 0.6) * 0.045;
+    this.rightArmPivot.position.y = 0.72 + Math.sin(elapsed * 3.4 + 2.2) * 0.045;
+    this.leftArmPivot.rotation.x = handSweep + Math.sin(elapsed * 2.5) * 0.08;
+    this.rightArmPivot.rotation.x = handSweep - Math.sin(elapsed * 2.5) * 0.08;
+    this.leftArmPivot.rotation.z = 0.14 + (state.grounded ? 0 : 0.28);
+    this.rightArmPivot.rotation.z = -0.14 - (state.grounded ? 0 : 0.28);
+
+    // Undulating spectral cloak tails stream backward with speed
+    for (let i = 0; i < this.tailTendrils.length; i += 1) {
+      const t = this.tailTendrils[i];
+      t.rotation.x = 0.15 + speedRatio * 0.42 + Math.sin(elapsed * 6.0 + i * 1.4) * 0.18;
+      t.rotation.z = Math.cos(elapsed * 4.5 + i * 1.9) * 0.14;
     }
 
-    // Twin rear thruster flare on jump/double-jump
-    const doubleBoost = !state.grounded && state.jumpCount >= 2;
-    const baseFlame = state.grounded
-      ? 0.38 + speedRatio * 0.45
-      : doubleBoost
-        ? 1.75
-        : 1.2;
-    const flicker = 0.85 + 0.22 * Math.sin(elapsed * 42.0);
-    for (let i = 0; i < this.thrusterFlames.length; i += 1) {
-      const flame = this.thrusterFlames[i];
-      const fScale = baseFlame * (0.9 + 0.15 * Math.sin(elapsed * 37.0 + i * 2.1));
-      flame.scale.set(0.85 + fScale * 0.28, fScale * flicker, 0.85 + fScale * 0.28);
-      const flameMat = flame.material as THREE.MeshBasicMaterial;
-      flameMat.opacity = clamp(0.45 + baseFlame * 0.32, 0.35, 0.96);
+    // Halo counter-rotation & subtle pulse
+    this.haloGroup.position.y = 1.22 + hoverBob * 1.2;
+    this.haloGroup.rotation.z = elapsed * 0.9;
+
+    // Orbiting spirit wisps
+    for (const w of this.wisps) {
+      const a = elapsed * 1.9 + w.phase;
+      w.mesh.position.set(
+        Math.cos(a) * w.radius,
+        0.78 + Math.sin(a * 2.0) * 0.24,
+        Math.sin(a) * (w.radius * 0.85),
+      );
+      w.mesh.rotation.y = elapsed * 3.5;
     }
-    this.thrusterNozzleMat.emissiveIntensity = doubleBoost ? 2.8 : !state.grounded ? 2.1 : 1.3;
-    this.chestCoreMat.emissiveIntensity = state.expression === 'warp' ? 2.6 : 1.35 + 0.2 * Math.sin(elapsed * 4);
+
+    // Rear slipstream wake flares on high-speed glide / dash / jump
+    const doubleBoost = !state.grounded && state.jumpCount >= 2;
+    const dashing = speedRatio > 1.25;
+    const wakeScale = dashing ? 1.85 : doubleBoost ? 1.55 : 0.35 + speedRatio * 0.85;
+    this.slipstreamFlame.scale.set(0.85 + wakeScale * 0.18, 0.85 + wakeScale * 0.18, wakeScale);
+    this.slipstreamMat.color.set(dashing || doubleBoost ? '#ff3b6b' : '#2ee6ff');
+    this.slipstreamMat.opacity = clamp(0.14 + wakeScale * 0.24, 0.12, 0.65);
+
+    this.soulCoreMat.emissiveIntensity =
+      state.expression === 'warp' ? 3.0 : dashing ? 2.6 : 1.5 + 0.3 * Math.sin(elapsed * 4.2);
+    this.trimMat.emissiveIntensity = dashing ? 2.2 : 1.4 + 0.25 * Math.sin(elapsed * 3.6);
+    this.shroudMat.opacity = state.expression === 'warp' ? 0.55 : dashing ? 0.66 : 0.84;
 
     // Visor expression (`idle`, `blink`, `wide`)
     let nextVisor: VisorExpression = 'idle';
-    if (state.expression === 'jump' || state.expression === 'warp') {
+    if (state.expression === 'jump' || state.expression === 'warp' || dashing) {
       nextVisor = 'wide';
     } else if (state.blinkTimer <= BLINK_WINDOW_SECONDS) {
       nextVisor = 'blink';
@@ -539,7 +619,7 @@ export class CyberMascot {
       this.visorMaterial.needsUpdate = true;
     }
     this.visorMaterial.emissiveIntensity =
-      state.expression === 'warp' ? 1.9 + 0.4 * Math.sin(elapsed * 40) : nextVisor === 'wide' ? 1.55 : 1.25;
+      state.expression === 'warp' ? 2.1 + 0.4 * Math.sin(elapsed * 40) : nextVisor === 'wide' ? 1.75 : 1.45;
 
     // Advance pooled shockwave rings
     if (safeDt > 0) {
@@ -564,7 +644,7 @@ export class CyberMascot {
   }
 
   /**
-   * Releases all GPU geometries, materials, and visor CanvasTextures owned by the mascot.
+   * Releases all GPU geometries, materials, and visor CanvasTextures owned by the Cyber Ghost.
    */
   public dispose(): void {
     if (this.disposed) {
