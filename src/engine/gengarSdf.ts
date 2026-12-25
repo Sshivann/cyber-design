@@ -141,13 +141,64 @@ export function evaluateGengarSdf(px: number, py: number, pz: number): number {
   return d;
 }
 
-function estimateNormal(x: number, y: number, z: number): [number, number, number] {
+export function estimateGengarNormal(x: number, y: number, z: number): [number, number, number] {
   const e = 0.008;
   const nx = evaluateGengarSdf(x + e, y, z) - evaluateGengarSdf(x - e, y, z);
   const ny = evaluateGengarSdf(x, y + e, z) - evaluateGengarSdf(x, y - e, z);
   const nz = evaluateGengarSdf(x, y, z + e) - evaluateGengarSdf(x, y, z - e);
   const len = Math.hypot(nx, ny, nz) || 1;
   return [nx / len, ny / len, nz / len];
+}
+
+/**
+ * Marches a ray along Z (either inward from front +Z or from back -Z) until
+ * it hits the Gengar SDF surface, returning the surface Z coordinate.
+ */
+export function marchGengarSurfaceZ(
+  x: number,
+  y: number,
+  startZ = 0.72,
+  dir: -1 | 1 = -1,
+  fallbackZ = 0.45,
+): number {
+  let z = startZ;
+  for (let s = 0; s < 64; s += 1) {
+    const d = evaluateGengarSdf(x, y, z);
+    if (d <= 0.004) {
+      return z;
+    }
+    z += dir * Math.max(0.008, d * 0.72);
+    if (Math.abs(z) > 1.2) {
+      break;
+    }
+  }
+  return fallbackZ;
+}
+
+/**
+ * Marches a radial ray in the XZ plane inward toward (0, y, 0) to seat
+ * wrap-around accessories (visor temple arms, shoulder harness) flush on Gengar.
+ */
+export function marchGengarRadial(
+  angleRad: number,
+  y: number,
+  startRadius = 0.95,
+  fallbackRadius = 0.48,
+): [number, number, number] {
+  const dx = Math.sin(angleRad);
+  const dz = Math.cos(angleRad);
+  let r = startRadius;
+  for (let s = 0; s < 64; s += 1) {
+    const x = dx * r;
+    const z = dz * r;
+    const d = evaluateGengarSdf(x, y, z);
+    if (d <= 0.004) {
+      return [x, y, z];
+    }
+    r -= Math.max(0.008, d * 0.72);
+    if (r < 0.05) break;
+  }
+  return [dx * fallbackRadius, y, dz * fallbackRadius];
 }
 
 const CUBE_CORNERS: ReadonlyArray<readonly [number, number, number]> = [
@@ -235,7 +286,7 @@ export function buildSculptedGengarGeometry(): THREE.BufferGeometry {
         const vx = minX + (x + sx / count) * step;
         const vy = minY + (y + sy / count) * step;
         const vz = minZ + (z + sz / count) * step;
-        const [gnx, gny, gnz] = estimateNormal(vx, vy, vz);
+        const [gnx, gny, gnz] = estimateGengarNormal(vx, vy, vz);
 
         // Two-sample analytical SDF ambient occlusion baked directly into vertex colors
         const ao1 = evaluateGengarSdf(vx + gnx * 0.08, vy + gny * 0.08, vz + gnz * 0.08) / 0.08;
@@ -336,21 +387,93 @@ export function buildConformedFacePlane(
     const wy = centerY + ly;
 
     // March from front (z=0.72) inward until hitting SDF surface
-    let hitZ = 0.45;
-    let z = 0.72;
-    for (let s = 0; s < 56; s += 1) {
-      const d = evaluateGengarSdf(lx, wy, z);
-      if (d <= 0.004) {
-        hitZ = z;
-        break;
-      }
-      z -= Math.max(0.008, d * 0.72);
-    }
+    const hitZ = marchGengarSurfaceZ(lx, wy, 0.72, -1, 0.45);
 
-    const [nx, ny, nz] = estimateNormal(lx, wy, hitZ);
+    const [nx, ny, nz] = estimateGengarNormal(lx, wy, hitZ);
     const offset = 0.014;
     pos.setXYZ(i, lx + nx * offset, ly + (centerY - headPivotY) + ny * offset, hitZ + nz * offset);
   }
   plane.computeVertexNormals();
   return plane;
+}
+
+/**
+ * Conforms a sleek rimless cyberpunk AR mono-visor glass strip across Gengar's
+ * brow/eyes, curving cleanly outward past his cheeks with zero clipping.
+ */
+export function buildConformedVisorGeometry(
+  headPivotY: number,
+  arcHalfAngle = 0.76,
+  yCenter = 0.818,
+  height = 0.145,
+  surfaceOffset = 0.036,
+): THREE.BufferGeometry {
+  const segX = 28;
+  const segY = 5;
+  const geo = new THREE.PlaneGeometry(1, 1, segX, segY);
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+
+  for (let i = 0; i < pos.count; i += 1) {
+    const u = pos.getX(i) * 2; // -1..+1
+    const v = pos.getY(i) * 2; // -1..+1
+    const angle = u * arcHalfAngle;
+    // Slight aggressive downward slant in the center like classic cyberpunk shades
+    const slant = (1 - Math.abs(u) * Math.abs(u)) * -0.022;
+    // Taper slightly narrower at the far temples
+    const halfH = height * 0.5 * (1 - Math.pow(Math.abs(u), 2.4) * 0.36);
+    const wy = yCenter + slant + v * halfH;
+
+    const [sx, sy, sz] = marchGengarRadial(angle, wy);
+    const [nx, ny, nz] = estimateGengarNormal(sx, sy, sz);
+    const localOffset = surfaceOffset + (1 - Math.abs(u) * 0.25) * 0.012;
+    pos.setXYZ(
+      i,
+      sx + nx * localOffset,
+      sy - headPivotY + ny * localOffset,
+      sz + nz * localOffset,
+    );
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Builds a sleek TubeGeometry rim rail conformed directly along the top/bottom
+ * edge of the AR visor or wrapping around Gengar's temples toward his ears.
+ */
+export function buildConformedArcTube(
+  headPivotY: number,
+  points: Array<{ angle: number; y: number; offset: number }>,
+  radius = 0.01,
+  tubularSegments = 32,
+): THREE.TubeGeometry {
+  const vecs = points.map(({ angle, y, offset }) => {
+    const [sx, sy, sz] = marchGengarRadial(angle, y);
+    const [nx, ny, nz] = estimateGengarNormal(sx, sy, sz);
+    return new THREE.Vector3(
+      sx + nx * offset,
+      sy - headPivotY + ny * offset,
+      sz + nz * offset,
+    );
+  });
+  const curve = new THREE.CatmullRomCurve3(vecs);
+  return new THREE.TubeGeometry(curve, tubularSegments, radius, 8, false);
+}
+
+/**
+ * Builds a conformed upper-back / shoulder cyber-harness tube connecting
+ * two anchor angles smoothly across Gengar's curved SDF back surface.
+ */
+export function buildConformedBodyTube(
+  points: Array<{ angle: number; y: number; offset: number }>,
+  radius = 0.018,
+  tubularSegments = 28,
+): THREE.TubeGeometry {
+  const vecs = points.map(({ angle, y, offset }) => {
+    const [sx, sy, sz] = marchGengarRadial(angle, y, 0.96, 0.48);
+    const [nx, ny, nz] = estimateGengarNormal(sx, sy, sz);
+    return new THREE.Vector3(sx + nx * offset, sy + ny * offset, sz + nz * offset);
+  });
+  const curve = new THREE.CatmullRomCurve3(vecs);
+  return new THREE.TubeGeometry(curve, tubularSegments, radius, 10, false);
 }
