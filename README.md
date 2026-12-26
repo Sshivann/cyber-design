@@ -4,7 +4,7 @@ A playable cyberpunk 3D design portfolio built with **TypeScript**, **Vite**, an
 
 ## Features
 
-- **Playable `o w o` Mascot:** Walk, click-to-move, double jump, jump pads, and **Cyber Dash** (`Shift`) with camera FOV kick, chromatic-aberration pulse, animated visor expressions, and footstep/landing wave rings.
+- **Floating Cyberpunk Gengar (`src/engine/gengarSdf.ts`, `src/engine/mascot.ts`):** Pure-TypeScript Surface-Nets SDF sculpted ghost with baked crease AO, carbon-weave shader, glowing cyan/magenta circuit seams & dual-tone Fresnel rim, translucent AR mono-visor over reticle cyber-eyes and toothy grin, ear/wrist cyber-cuffs, swept comms antenna, twin rear anti-grav thruster pods, counter-rotating under-foot holo-rings, and ghostly mist. Hover-glide, click-to-move, double jump, jump pads, and **Cyber Dash** (`Shift`) with camera FOV kick, chromatic-aberration pulse, blinking/wide face expressions, and pooled shockwave rings.
 - **Wet Tokyo Asphalt & Rain Reflections (`src/engine/shaders.ts`):** Procedural slate asphalt aggregate, concrete expansion seams, rain puddles with delicate concentric raindrop ripples, and shimmering vertical sodium/scarlet/cyan neon reflections blended seamlessly beneath worn white crosswalks and avenues.
 - **Seamless Open-World City (`src/world/OpenWorldCity.ts`):** All 6 districts linked by rain-slicked avenues, walk-through arches, and a live `RADAR // 100M` mini-map (plus a modular standalone rooms mode in `src/rooms/`).
 - **10 Hackable Hybrid Video Billboards (`src/engine/billboards.ts`):** Plays bundled local H.264 `.mp4` loops (`public/videos/`) through an LED scanline + chromatic-split GLSL screen shader, falling back cleanly to procedural GLSL reels if a clip fails to load. Click any screen to hijack/cycle through all 5 video channels live.
@@ -73,7 +73,7 @@ npm run dev
 ├── public/videos/          # Local H.264 looping .mp4 clips for billboards (see README there to swap)
 ├── src/
 │   ├── data/portfolio.ts   # Sector metadata, live control specs, billboard & video config
-│   ├── engine/             # Shaders, billboards, collision, camera, mascot, audio, city layout, WorldEngine
+│   ├── engine/             # Shaders, billboards, collision, camera, SDF Gengar mascot, audio, city layout, WorldEngine
 │   ├── rooms/              # Standalone 6-room registry & individual room modules
 │   ├── world/              # OpenWorldCity, Night-City architecture/traffic & interactive street props
 │   ├── ui/                 # Preloader, HUD, mini-radar, inspect drawer, touch controls
